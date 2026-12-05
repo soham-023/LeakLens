@@ -139,6 +139,10 @@ Output (real run, IDs will differ):
 
 `GET /api/stats` reports the model trained at startup, for example weights `[10.346, 2.704, 6.539]`, bias `-7.062`, 265 synthetic training pairs, training accuracy 0.996.
 
+## Web dashboard
+
+Open http://localhost:8080/ after `mvn spring-boot:run`. The dashboard lets you paste a suspicious message (or load an example: OCR-noisy, Hindi re-type, mixed forward, unrelated). It shows the leak probability per question, the signals that fired, the paper-level severity, live stats, the trained model's weights and recent alerts. The API lives under `/api`.
+
 ## Tests
 
 59 JUnit 5 tests (`mvn test`), covering:

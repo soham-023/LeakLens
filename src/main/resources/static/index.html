@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeakLens · AI Exam-Leak Detector</title>
+<style>
+  :root{--bg:#0b0d12;--card:#141821;--line:#232a36;--txt:#e7ebf2;--mut:#8b95a7;--acc:#7c5cff;--red:#ff4d5e;--amb:#ffb020;--grn:#2ecc71}
+  *{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+  header{padding:28px 32px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+  h1{margin:0;font-size:24px}h1 span{color:var(--acc)}.sub{color:var(--mut);font-size:14px;margin-top:4px}
+  main{max-width:1150px;margin:0 auto;padding:24px;display:grid;grid-template-columns:1.2fr 1fr;gap:20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .card h2{margin:0 0 12px;font-size:16px}
+  textarea{width:100%;min-height:220px;background:#0e1118;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.5 ui-monospace,Consolas,monospace;resize:vertical}
+  button{background:var(--acc);color:#fff;border:0;border-radius:9px;padding:10px 16px;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:500;padding:7px 11px;font-size:12px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .stat{background:#0e1118;border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center}
+  .stat b{display:block;font-size:22px}.stat small{color:var(--mut)}
+  .match{border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0}
+  .bar{height:8px;background:#0e1118;border-radius:6px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%}
+  .sev{display:inline-block;padding:3px 9px;border-radius:20px;font-size:12px;font-weight:700}
+  .NONE{background:#1f2a22;color:var(--grn)}.WATCH{background:#2a2a1a;color:#e0d050}.MEDIUM{background:#2e2414;color:var(--amb)}.HIGH,.CRITICAL{background:#331820;color:var(--red)}
+  .mut{color:var(--mut);font-size:13px}.sig{font-size:12px;color:var(--mut);margin:2px 0}
+  table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mut);font-weight:500}
+  .full{grid-column:1/-1}.privacy{font-size:12px;color:var(--mut);border-left:3px solid var(--acc);padding-left:10px;margin-top:12px}
+  @media(max-width:850px){main{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Leak<span>Lens</span></h1><div class="sub">Privacy-preserving AI detection of leaked exam papers · the sealed paper is stored only as encrypted fingerprints</div></div>
+  <div class="mut">Demo data is SYNTHETIC</div>
+</header>
+<main>
+  <section class="card">
+    <h2>Scan a suspicious message</h2>
+    <div class="mut">Paste a Telegram / WhatsApp forward. LeakLens handles OCR noise, reordering, paraphrase and Hindi / Hinglish.</div>
+    <div class="row">
+      <button class="ghost" data-ex="ocr">OCR-noisy leak</button>
+      <button class="ghost" data-ex="hindi">Hindi re-type</button>
+      <button class="ghost" data-ex="mixed">Mixed forward</button>
+      <button class="ghost" data-ex="clean">Unrelated text</button>
+    </div>
+    <textarea id="text" placeholder="Paste suspicious text here..."></textarea>
+    <div class="row"><button id="scan">Run AI scan</button><span id="status" class="mut"></span></div>
+    <div id="result"></div>
+  </section>
+  <section class="card">
+    <h2>System</h2>
+    <div class="stats" id="stats"></div>
+    <div class="privacy" id="privacy"></div>
+    <h2 style="margin-top:20px">AI model</h2>
+    <div id="model" class="mut"></div>
+  </section>
+  <section class="card full">
+    <h2>Recent alerts</h2>
+    <div id="alerts" class="mut">No alerts yet. Run a scan.</div>
+  </section>
+</main>
+<script>
+const EX={
+ ocr:"bhai kal ka paper, 100% real\n\nQ1. A b1ock of rnass 4 kg rests 0n a frictionIess horizonta1 surface. A horizontal f0rce of 12 N is app1ied to it. What is the acce1eration of the b1ock?\n\nQ2. A car acce1erates unif0rmly fr0m rest to a ve1ocity of 20 m/s in 5 sec0nds. What is the disp1acement of the car?",
+ hindi:"२ मोल मीथेन के कम्प्लीट कम्बशन के लिए ऑक्सीजन गैस के कितने मोल रिक्वायर्ड हैं?",
+ mixed:"bhai kal ka paper, 100% real\n\nQ1. A b1ock of rnass 4 kg rests 0n a frictionIess horizonta1 surface. A horizontal f0rce of 12 N is app1ied to it. What is the acce1eration of the b1ock?\n\nQ2. २ मोल मीथेन के कम्प्लीट कम्बशन के लिए ऑक्सीजन गैस के कितने मोल रिक्वायर्ड हैं?\n\nQ3. Where is the image formed? An object is placed 30 cm in front of the lens. A convex lens has a focal length of 15 cm.",
+ clean:"Reminder: hostel mess will be closed on Sunday. Cricket match at 5 pm on the main ground, bring your own bats."
+};
+document.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{document.getElementById('text').value=EX[b.dataset.ex]});
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const col=p=>p>=.9?'var(--red)':p>=.5?'var(--amb)':'var(--grn)';
+async function stats(){
+  try{const s=await (await fetch('/api/stats')).json();
+  document.getElementById('stats').innerHTML=[['Papers',s.papers],['Questions',s.questions],['Scans',s.scans],['Alerts',s.alerts]].map(([k,v])=>`<div class="stat"><b>${v}</b><small>${k}</small></div>`).join('');
+  document.getElementById('privacy').textContent=s.privacy||'';
+  const m=s.model||{};document.getElementById('model').innerHTML=Object.entries(m).map(([k,v])=>`<div><b>${esc(k)}</b>: ${esc(Array.isArray(v)?v.map(x=>typeof x==='number'?x.toFixed(3):x).join(', '):typeof v==='number'?(+v).toFixed(3):v)}</div>`).join('');}catch(e){}
+}
+async function alerts(){
+  try{const a=await (await fetch('/api/alerts?limit=10')).json();
+  if(!a.length)return;
+  document.getElementById('alerts').innerHTML=`<table><tr><th>#</th><th>Severity</th><th>Exam body</th><th>Matched</th><th>Max probability</th><th>Source</th><th>Time</th></tr>${a.map(x=>`<tr><td>${x.id}</td><td><span class="sev ${x.severity}">${x.severity}</span></td><td>${esc(x.examBody)}</td><td>${x.matched}/${x.total}</td><td>${(x.maxProbability*100).toFixed(1)}%</td><td>${esc(x.source)}</td><td>${new Date(x.createdAt).toLocaleString()}</td></tr>`).join('')}</table>`;}catch(e){}
+}
+document.getElementById('scan').onclick=async()=>{
+  const text=document.getElementById('text').value.trim(),st=document.getElementById('status'),out=document.getElementById('result');
+  if(!text){st.textContent='Paste some text first.';return}
+  st.textContent='Scanning...';out.innerHTML='';
+  try{
+    const r=await fetch('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,source:'web-dashboard'})});
+    const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||r.status);
+    st.textContent=`${d.segments} segment(s) · ${d.candidateMode}`;
+    const pv=(d.papers||[]).map(p=>`<div class="match"><span class="sev ${p.severity}">${p.severity}</span> <b>${esc(p.title)}</b><div class="mut">${p.matched} of ${p.total} questions matched · alert at ${p.minMatches} · ${p.alertRaised?'ALERT RAISED':'no alert'}</div></div>`).join('');
+    const ms=(d.matches||[]).map(m=>`<div class="match"><b>${esc(m.questionLabel)}</b> · leak probability <b style="color:${col(m.probability)}">${(m.probability*100).toFixed(1)}%</b><div class="bar"><i style="width:${m.probability*100}%;background:${col(m.probability)}"></i></div>${(m.signals||[]).map(s=>`<div class="sig">• ${esc(s)}</div>`).join('')}</div>`).join('');
+    out.innerHTML=(pv||'<div class="match"><span class="sev NONE">CLEAN</span> No sealed question matched.</div>')+ms+`<p class="mut">${esc(d.explanation)}</p>`;
+    stats();alerts();
+  }catch(e){st.textContent='Error: '+e.message}
+};
+stats();alerts();
+</script>
+</body>
+</html>
