@@ -1,0 +1,27 @@
+{
+  "_notice": "SYNTHETIC DATA. Made-up leak variants of the synthetic sample paper, for tests and demos only.",
+  "variants": [
+    {"type": "exact", "target": 0, "text": "A car accelerates uniformly from rest to a velocity of 20 m/s in 5 seconds. What is the displacement of the car during this time? (a) 25 m (b) 50 m (c) 75 m (d) 100 m"},
+    {"type": "exact", "target": 5, "text": "Which of the following elements has the highest first ionisation enthalpy in the second period? (a) lithium (b) carbon (c) nitrogen (d) neon"},
+    {"type": "ocr", "target": 1, "text": "A b1ock of rnass 4 kg rests 0n a frictionIess horizonta1 surface. A horizontal f0rce of 12 N is app1ied to it. What is the acce1eration of the b1ock? (a) 2 m/s2 (b) 3 m/s2 (c) 4 m/s2 (d) 48 m/s2"},
+    {"type": "ocr", "target": 4, "text": "What is the pH of a 0.001 M aqu e0us so1ution of hydroch1oric acid at 25 degrees Ce1sius? (a) l (b) 2 (c) 3 (d) 11"},
+    {"type": "ocr", "target": 6, "text": "ln a dihybrid cr0ss between tw0 heter0zyg0us pea p1ants, what fracti0n of the 0ffspring is expected to sh0w b0th recessive traits? (a) 1/16 (b) 3/16 (c) 9/16 (d) 1/4"},
+    {"type": "reordered", "target": 2, "text": "Where is the image formed? An object is placed 30 cm in front of the lens. A convex lens has a focal length of 15 cm. (a) at infinity (b) 45 cm behind the lens (c) 15 cm behind the lens (d) 30 cm behind the lens"},
+    {"type": "reordered", "target": 7, "text": "Options: cytoplasm / mitochondrial matrix / stroma of the chloroplast / thylakoid membrane. Which organelle in a plant cell is the site of the light independent reactions of photosynthesis?"},
+    {"type": "paraphrased", "target": 0, "text": "Starting from rest, a car speeds up uniformly and reaches a velocity of 20 m/s after 5 seconds. Find the displacement covered by the car in this time. Options 25 m, 50 m, 75 m, 100 m"},
+    {"type": "paraphrased", "target": 3, "text": "For complete combustion of 2 moles of methane, how many moles of oxygen gas will be needed? 1, 2, 4 or 8"},
+    {"type": "paraphrased", "target": 5, "text": "Among elements of the second period, which one shows the highest first ionisation enthalpy: lithium, carbon, nitrogen or neon?"},
+    {"type": "hindi", "target": 0, "text": "एक कार रेस्ट से यूनिफॉर्मली एक्सेलरेट होकर ५ सेकंड में 20 m/s की वेलोसिटी तक पहुँचती है। इस टाइम में कार का डिस्प्लेसमेंट कितना होगा? (a) 25 m (b) 50 m (c) 75 m (d) 100 m"},
+    {"type": "hindi", "target": 3, "text": "२ मोल मीथेन के कम्प्लीट कम्बशन के लिए ऑक्सीजन गैस के कितने मोल रिक्वायर्ड हैं? (a) १ (b) २ (c) ४ (d) ८"},
+    {"type": "hindi", "target": 7, "text": "प्लांट सेल में फोटोसिंथेसिस के लाइट इंडिपेंडेंट रिएक्शन्स किस ऑर्गेनेल में होते हैं? (a) थायलाकॉइड मेम्ब्रेन (b) क्लोरोप्लास्ट का स्ट्रोमा (c) माइटोकॉन्ड्रियल मैट्रिक्स (d) साइटोप्लाज्म"},
+    {"type": "hindi", "target": 1, "text": "4 kg mass ka ek block frictionless horizontal surface par rakha hai. Us par 12 N ka horizontal force lagaya jata hai. Block ka acceleration kitna hoga? (a) 2 m/s2 (b) 3 m/s2 (c) 4 m/s2 (d) 48 m/s2"}
+  ],
+  "negatives": [
+    "A train moving at 30 m/s applies brakes and stops in 10 seconds. What is its retardation? (a) 1 m/s2 (b) 2 m/s2 (c) 3 m/s2 (d) 6 m/s2",
+    "What is the molar mass of calcium carbonate? (a) 50 g (b) 100 g (c) 84 g (d) 120 g",
+    "Which hormone regulates the level of glucose in blood? (a) insulin (b) thyroxine (c) adrenaline (d) oxytocin",
+    "Forwarded many times: tomorrow's exam timing is changed to 2 pm, carry your admit card and photo ID.",
+    "कल की परीक्षा के लिए सभी छात्र अपना एडमिट कार्ड साथ लेकर आएं।",
+    "A concave mirror has a radius of curvature of 40 cm. What is its focal length? (a) 10 cm (b) 20 cm (c) 40 cm (d) 80 cm"
+  ]
+}

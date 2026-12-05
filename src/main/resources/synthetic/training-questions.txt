@@ -1,0 +1,17 @@
+# SYNTHETIC training questions for the LeakLens logistic combiner. Made up; not from any real exam.
+A stone is dropped from the top of a tower 80 m high. How long does it take to reach the ground if g is 10 m/s2? (a) 2 s (b) 4 s (c) 8 s (d) 16 s
+A wire of resistance 6 ohm is cut into three equal parts which are joined in parallel. What is the equivalent resistance? (a) 2 ohm (b) 1 ohm (c) 0.67 ohm (d) 18 ohm
+The work function of a metal is 2.5 eV. Light of energy 4 eV falls on it. What is the maximum kinetic energy of the emitted electrons? (a) 1.5 eV (b) 2.5 eV (c) 4 eV (d) 6.5 eV
+A spring of spring constant 200 N/m is compressed by 0.1 m. How much elastic potential energy is stored in it? (a) 1 J (b) 2 J (c) 10 J (d) 20 J
+A sound wave has a frequency of 500 Hz and a wavelength of 0.68 m. What is the speed of the wave? (a) 170 m/s (b) 340 m/s (c) 500 m/s (d) 680 m/s
+What volume of carbon dioxide at STP is produced when 10 g of calcium carbonate is heated completely? (a) 1.12 L (b) 2.24 L (c) 11.2 L (d) 22.4 L
+Which of the following molecules has a linear shape according to VSEPR theory? (a) water (b) ammonia (c) carbon dioxide (d) methane
+The half life of a first order reaction is 30 minutes. What fraction of the reactant remains after 90 minutes? (a) 1/2 (b) 1/4 (c) 1/8 (d) 1/16
+What is the oxidation state of manganese in potassium permanganate? (a) +2 (b) +4 (c) +6 (d) +7
+Which gas is liberated when zinc reacts with dilute sulphuric acid? (a) oxygen (b) hydrogen (c) sulphur dioxide (d) chlorine
+Which blood vessel carries oxygenated blood from the lungs to the heart? (a) pulmonary artery (b) pulmonary vein (c) aorta (d) vena cava
+Which enzyme in saliva begins the digestion of starch in the mouth? (a) pepsin (b) trypsin (c) salivary amylase (d) lipase
+In humans, how many pairs of autosomes are present in a normal somatic cell? (a) 22 (b) 23 (c) 44 (d) 46
+Which part of the nephron is mainly responsible for the reabsorption of glucose? (a) glomerulus (b) proximal convoluted tubule (c) loop of Henle (d) collecting duct
+Which plant hormone promotes cell division and delays leaf senescence? (a) auxin (b) gibberellin (c) cytokinin (d) abscisic acid
+A ball is thrown vertically upward with a speed of 30 m/s. What maximum height does it reach if g is 10 m/s2? (a) 15 m (b) 30 m (c) 45 m (d) 90 m

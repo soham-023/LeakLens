@@ -1,0 +1,16 @@
+{
+  "_notice": "SYNTHETIC DATA. These questions were made up for LeakLens demos and tests. They are not from any real exam paper.",
+  "examBody": "DEMO-BOARD",
+  "title": "SYNTHETIC Sample Paper - Physics/Chemistry/Biology MCQs",
+  "minMatches": 2,
+  "questions": [
+    "A car accelerates uniformly from rest to a velocity of 20 m/s in 5 seconds. What is the displacement of the car during this time? (a) 25 m (b) 50 m (c) 75 m (d) 100 m",
+    "A block of mass 4 kg rests on a frictionless horizontal surface. A horizontal force of 12 N is applied to it. What is the acceleration of the block? (a) 2 m/s2 (b) 3 m/s2 (c) 4 m/s2 (d) 48 m/s2",
+    "A convex lens has a focal length of 15 cm. An object is placed 30 cm in front of the lens. Where is the image formed? (a) 15 cm behind the lens (b) 30 cm behind the lens (c) 45 cm behind the lens (d) at infinity",
+    "How many moles of oxygen gas are required for the complete combustion of 2 moles of methane? (a) 1 (b) 2 (c) 4 (d) 8",
+    "What is the pH of a 0.001 M aqueous solution of hydrochloric acid at 25 degrees Celsius? (a) 1 (b) 2 (c) 3 (d) 11",
+    "Which of the following elements has the highest first ionisation enthalpy in the second period? (a) lithium (b) carbon (c) nitrogen (d) neon",
+    "In a dihybrid cross between two heterozygous pea plants, what fraction of the offspring is expected to show both recessive traits? (a) 1/16 (b) 3/16 (c) 9/16 (d) 1/4",
+    "Which organelle is the site of the light independent reactions of photosynthesis in a plant cell? (a) thylakoid membrane (b) stroma of the chloroplast (c) mitochondrial matrix (d) cytoplasm"
+  ]
+}
