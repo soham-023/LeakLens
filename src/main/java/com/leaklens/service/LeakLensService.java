@@ -1,0 +1,214 @@
+package com.leaklens.service;
+
+import com.leaklens.config.LeakLensProperties;
+import com.leaklens.core.alert.AlertPolicy;
+import com.leaklens.core.alert.Severity;
+import com.leaklens.core.model.LeakScorer;
+import com.leaklens.core.model.ModelTrainer;
+import com.leaklens.core.model.ScoreResult;
+import com.leaklens.core.text.TextNormalizer;
+import com.leaklens.core.vault.FingerprintVault;
+import com.leaklens.core.vault.QuestionFingerprint;
+import com.leaklens.persistence.AlertRecord;
+import com.leaklens.persistence.FingerprintRepository;
+import com.leaklens.persistence.StoredPaper;
+import com.leaklens.web.Dtos.AlertView;
+import com.leaklens.web.Dtos.PaperVerdict;
+import com.leaklens.web.Dtos.QuestionMatch;
+import com.leaklens.web.Dtos.RegisterPaperRequest;
+import com.leaklens.web.Dtos.RegisterPaperResponse;
+import com.leaklens.web.Dtos.ScanRequest;
+import com.leaklens.web.Dtos.ScanResponse;
+import com.leaklens.web.Dtos.StatsResponse;
+import jakarta.annotation.PostConstruct;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
+
+@Service
+public class LeakLensService {
+
+    /** Splits forwarded messages into question-sized segments. */
+    private static final Pattern SEGMENT_SPLIT =
+            Pattern.compile("\\n\\s*\\n|\\n(?=\\s*(?:Q(?:uestion)?\\.?\\s*)?\\d{1,3}\\s*[.)]\\s)");
+
+    private final TextNormalizer normalizer;
+    private final FingerprintVault vault;
+    private final LeakScorer scorer;
+    private final ModelTrainer.TrainedModel trained;
+    private final FingerprintRepository repository;
+    private final LeakLensProperties props;
+    private final FingerprintIndex index;
+    private final AtomicLong scans = new AtomicLong();
+
+    public LeakLensService(TextNormalizer normalizer, FingerprintVault vault, ModelTrainer.TrainedModel trained,
+                           FingerprintRepository repository, LeakLensProperties props) {
+        this.normalizer = normalizer;
+        this.vault = vault;
+        this.trained = trained;
+        this.scorer = trained.scorer();
+        this.repository = repository;
+        this.props = props;
+        this.index = new FingerprintIndex(props.lshBands(), props.lshRows());
+    }
+
+    @PostConstruct
+    void loadIndex() {
+        repository.findAll().forEach(index::add);
+    }
+
+    public RegisterPaperResponse register(RegisterPaperRequest req) {
+        String body = req.examBody().trim().toUpperCase(Locale.ROOT);
+        List<QuestionFingerprint> fps = new ArrayList<>();
+        for (String q : req.questions()) {
+            var norm = normalizer.normalize(q);
+            if (norm.isEmpty()) {
+                throw new IllegalArgumentException("a question has no usable content after normalisation");
+            }
+            fps.add(vault.fingerprint(body, norm));
+        }
+        int k = req.minMatches() == null ? Math.min(2, fps.size()) : Math.min(req.minMatches(), fps.size());
+        StoredPaper paper = new StoredPaper(UUID.randomUUID().toString(), body, req.title().trim(), k,
+                Instant.now(), List.copyOf(fps));
+        repository.save(paper);
+        index.add(paper);
+        // the plaintext questions go out of scope here; nothing but fingerprints was persisted
+        return new RegisterPaperResponse(paper.id(), body, fps.size(), k,
+                "keyed fingerprints only (MinHash " + vault.minHasher().size() + " slots, SimHash 64-bit, HMAC'd numbers)");
+    }
+
+    public ScanResponse scan(ScanRequest req) {
+        scans.incrementAndGet();
+        List<String> segments = segments(req.text());
+        boolean exhaustive = index.questionCount() <= props.exhaustiveLimit();
+
+        Map<FingerprintIndex.QuestionRef, ScoreResult> best = new HashMap<>();
+        for (String body : index.examBodies()) {
+            List<QuestionFingerprint> segFps = segments.stream()
+                    .map(s -> vault.fingerprint(body, normalizer.normalize(s))).toList();
+            Set<FingerprintIndex.QuestionRef> candidates = new HashSet<>();
+            for (QuestionFingerprint sf : segFps) {
+                candidates.addAll(index.lshCandidates(sf.minhash()));
+            }
+            if (exhaustive) {
+                for (StoredPaper p : index.papers()) {
+                    if (p.examBody().equals(body)) {
+                        for (int i = 0; i < p.fingerprints().size(); i++) {
+                            candidates.add(new FingerprintIndex.QuestionRef(p.id(), i));
+                        }
+                    }
+                }
+            }
+            for (FingerprintIndex.QuestionRef ref : candidates) {
+                StoredPaper p = index.paper(ref.paperId());
+                if (!p.examBody().equals(body)) {
+                    continue; // fingerprints under another body's key are not comparable
+                }
+                QuestionFingerprint qf = index.fingerprint(ref);
+                for (QuestionFingerprint sf : segFps) {
+                    ScoreResult r = scorer.score(qf, sf);
+                    best.merge(ref, r, (a, b) -> a.probability() >= b.probability() ? a : b);
+                }
+            }
+        }
+
+        List<QuestionMatch> matches = new ArrayList<>();
+        Map<String, List<QuestionMatch>> byPaper = new LinkedHashMap<>();
+        best.entrySet().stream()
+                .filter(e -> e.getValue().isLeak(props.leakThreshold()))
+                .sorted(Comparator.comparingDouble((Map.Entry<FingerprintIndex.QuestionRef, ScoreResult> e) -> -e.getValue().probability()))
+                .forEach(e -> {
+                    ScoreResult r = e.getValue();
+                    QuestionMatch m = new QuestionMatch(e.getKey().paperId(), "Q" + (e.getKey().index() + 1),
+                            r.probability(), r.jaccard(), r.simhash(), r.numericOverlap(), r.firedSignals());
+                    matches.add(m);
+                    byPaper.computeIfAbsent(m.paperId(), x -> new ArrayList<>()).add(m);
+                });
+
+        List<PaperVerdict> verdicts = new ArrayList<>();
+        for (var e : byPaper.entrySet()) {
+            StoredPaper p = index.paper(e.getKey());
+            int matched = e.getValue().size();
+            Severity sev = AlertPolicy.evaluate(matched, p.fingerprints().size(), p.minMatches());
+            double maxP = e.getValue().stream().mapToDouble(QuestionMatch::probability).max().orElse(0);
+            if (sev.isAlert()) {
+                repository.saveAlert(new AlertRecord(0, p.id(), p.examBody(), sev.name(), matched,
+                        p.fingerprints().size(), maxP, req.source(), Instant.now()));
+            }
+            verdicts.add(new PaperVerdict(p.id(), p.examBody(), p.title(), matched, p.fingerprints().size(),
+                    p.minMatches(), sev.name(), sev.isAlert()));
+        }
+        return new ScanResponse(UUID.randomUUID().toString(), segments.size(),
+                exhaustive ? "lsh+exhaustive" : "lsh", matches, verdicts, explain(matches, verdicts));
+    }
+
+    public List<AlertView> alerts(int limit) {
+        return repository.findAlerts(Math.max(1, Math.min(limit, 500))).stream()
+                .map(a -> new AlertView(a.id(), a.paperId(), a.examBody(), a.severity(), a.matched(), a.total(),
+                        a.maxProbability(), a.source(), a.createdAt()))
+                .toList();
+    }
+
+    public StatsResponse stats() {
+        Map<String, Object> model = new LinkedHashMap<>();
+        model.put("type", "logistic regression over [minhash_jaccard, simhash_similarity, numeric_overlap]");
+        model.put("weights", Arrays.stream(scorer.model().weights()).map(w -> Math.round(w * 1000) / 1000.0).boxed().toList());
+        model.put("bias", Math.round(scorer.model().bias() * 1000) / 1000.0);
+        model.put("trainingExamples", trained.examples());
+        model.put("trainingAccuracy", Math.round(trained.trainingAccuracy() * 1000) / 1000.0);
+        model.put("trainingData", "synthetic");
+        model.put("leakThreshold", props.leakThreshold());
+        Map<String, Object> lsh = new LinkedHashMap<>();
+        lsh.put("bands", props.lshBands());
+        lsh.put("rows", props.lshRows());
+        lsh.put("approxThreshold", Math.round(index.lshThreshold() * 1000) / 1000.0);
+        lsh.put("exhaustiveFallback", index.questionCount() <= props.exhaustiveLimit());
+        return new StatsResponse(index.papers().size(), index.questionCount(), scans.get(), repository.countAlerts(),
+                model, lsh, "plaintext questions are never stored; only HMAC-keyed MinHash/SimHash/number fingerprints");
+    }
+
+    static List<String> segments(String text) {
+        List<String> out = new ArrayList<>();
+        for (String s : SEGMENT_SPLIT.split(text)) {
+            if (!s.isBlank()) {
+                out.add(s.trim());
+            }
+        }
+        if (out.size() > 1) {
+            out.add(text); // whole message too, in case a question spans segments
+        }
+        if (out.isEmpty()) {
+            out.add(text);
+        }
+        return out;
+    }
+
+    private static String explain(List<QuestionMatch> matches, List<PaperVerdict> verdicts) {
+        if (matches.isEmpty()) {
+            return "No registered question matched above the leak threshold.";
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(matches.size()).append(" question(s) matched. ");
+        for (PaperVerdict v : verdicts) {
+            sb.append(String.format(Locale.ROOT, "Paper %s: %d of %d questions matched (alert at %d) -> %s. ",
+                    v.paperId(), v.matched(), v.total(), v.minMatches(), v.severity()));
+        }
+        QuestionMatch top = matches.get(0);
+        sb.append(String.format(Locale.ROOT, "Strongest: %s p=%.2f via %s.", top.questionLabel(), top.probability(),
+                top.signals().isEmpty() ? "combined weak signals" : String.join("; ", top.signals())));
+        return sb.toString().trim();
+    }
+}
