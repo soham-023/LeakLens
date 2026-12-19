@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+
 import java.util.stream.Collectors;
 
 /** In-memory LSH index over all registered question fingerprints, rebuilt from the DB on startup. */
@@ -20,6 +21,7 @@ public class FingerprintIndex {
     private final LshIndex<QuestionRef> lsh;
 
     public FingerprintIndex(int bands, int rows) {
+        
         this.lsh = new LshIndex<>(bands, rows);
     }
 
@@ -31,11 +33,13 @@ public class FingerprintIndex {
     }
 
     public Set<QuestionRef> lshCandidates(long[] signature) {
+        
         return lsh.candidates(signature);
     }
 
     public Set<String> examBodies() {
         return papers.values().stream().map(StoredPaper::examBody).collect(Collectors.toSet());
+        
     }
 
     public Collection<StoredPaper> papers() {
