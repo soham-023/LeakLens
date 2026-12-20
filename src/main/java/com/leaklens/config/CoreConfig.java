@@ -4,6 +4,7 @@ import com.leaklens.core.hash.MinHasher;
 import com.leaklens.core.model.ModelTrainer;
 import com.leaklens.core.text.TextNormalizer;
 import com.leaklens.core.vault.FingerprintVault;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
@@ -34,9 +35,11 @@ public class CoreConfig {
     /** Trains the logistic combiner at startup on bundled synthetic data (takes well under a second). */
     @Bean
     public ModelTrainer.TrainedModel trainedModel(TextNormalizer normalizer, FingerprintVault vault,
+                                                  
                                                   LeakLensProperties props) throws IOException {
         List<String> questions = loadTrainingQuestions();
         ModelTrainer.TrainedModel m = ModelTrainer.train(questions, normalizer, vault, props.modelSeed());
+        
         log.info("Leak model trained on {} synthetic pairs, accuracy={}, weights={}, bias={}",
                 m.examples(), m.trainingAccuracy(), Arrays.toString(m.scorer().model().weights()),
                 m.scorer().model().bias());
@@ -45,6 +48,7 @@ public class CoreConfig {
 
     public static List<String> loadTrainingQuestions() throws IOException {
         try (InputStream in = CoreConfig.class.getResourceAsStream("/synthetic/training-questions.txt")) {
+            
             if (in == null) {
                 throw new IllegalStateException("missing synthetic/training-questions.txt");
             }
