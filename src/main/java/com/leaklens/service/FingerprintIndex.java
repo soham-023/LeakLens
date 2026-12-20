@@ -6,6 +6,7 @@ import com.leaklens.persistence.StoredPaper;
 
 import java.util.Collection;
 import java.util.Map;
+
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -18,6 +19,7 @@ public class FingerprintIndex {
     }
 
     private final Map<String, StoredPaper> papers = new ConcurrentHashMap<>();
+    
     private final LshIndex<QuestionRef> lsh;
 
     public FingerprintIndex(int bands, int rows) {
@@ -28,6 +30,7 @@ public class FingerprintIndex {
     public void add(StoredPaper paper) {
         papers.put(paper.id(), paper);
         for (int i = 0; i < paper.fingerprints().size(); i++) {
+            
             lsh.add(new QuestionRef(paper.id(), i), paper.fingerprints().get(i).minhash());
         }
     }
@@ -38,6 +41,7 @@ public class FingerprintIndex {
     }
 
     public Set<String> examBodies() {
+        
         return papers.values().stream().map(StoredPaper::examBody).collect(Collectors.toSet());
         
     }
@@ -47,10 +51,12 @@ public class FingerprintIndex {
     }
 
     public StoredPaper paper(String id) {
+        
         return papers.get(id);
     }
 
     public QuestionFingerprint fingerprint(QuestionRef ref) {
+        
         return papers.get(ref.paperId()).fingerprints().get(ref.index());
     }
 
