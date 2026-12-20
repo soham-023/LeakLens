@@ -3,13 +3,10 @@ package com.leaklens.service;
 import com.leaklens.core.hash.LshIndex;
 import com.leaklens.core.vault.QuestionFingerprint;
 import com.leaklens.persistence.StoredPaper;
-
 import java.util.Collection;
 import java.util.Map;
-
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-
 import java.util.stream.Collectors;
 
 /** In-memory LSH index over all registered question fingerprints, rebuilt from the DB on startup. */
@@ -58,9 +55,11 @@ public class FingerprintIndex {
     public QuestionFingerprint fingerprint(QuestionRef ref) {
         
         return papers.get(ref.paperId()).fingerprints().get(ref.index());
+        
     }
 
     public int questionCount() {
+        
         return papers.values().stream().mapToInt(p -> p.fingerprints().size()).sum();
     }
 
