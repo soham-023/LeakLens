@@ -27,6 +27,11 @@ public final class Dtos {
                                         String stored) {
     }
 
+    /** Metadata of a registered paper; never includes question text or fingerprints. */
+    public record PaperSummary(String paperId, String examBody, String title, int questionCount, int minMatches,
+                               Instant createdAt) {
+    }
+
     public record ScanRequest(@NotBlank @Size(max = 50_000) String text, @Size(max = 200) String source) {
     }
 

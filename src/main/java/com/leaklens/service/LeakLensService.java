@@ -13,6 +13,7 @@ import com.leaklens.persistence.AlertRecord;
 import com.leaklens.persistence.FingerprintRepository;
 import com.leaklens.persistence.StoredPaper;
 import com.leaklens.web.Dtos.AlertView;
+import com.leaklens.web.Dtos.PaperSummary;
 import com.leaklens.web.Dtos.PaperVerdict;
 import com.leaklens.web.Dtos.QuestionMatch;
 import com.leaklens.web.Dtos.RegisterPaperRequest;
@@ -88,6 +89,21 @@ public class LeakLensService {
         // the plaintext questions go out of scope here; nothing but fingerprints was persisted
         return new RegisterPaperResponse(paper.id(), body, fps.size(), k,
                 "keyed fingerprints only (MinHash " + vault.minHasher().size() + " slots, SimHash 64-bit, HMAC'd numbers)");
+    }
+
+    /** Registered papers, newest first, optionally limited to one exam body. */
+    public List<PaperSummary> papers(String examBody) {
+        String body = examBody == null || examBody.isBlank() ? null : examBody.trim().toUpperCase(Locale.ROOT);
+        return index.papers().stream()
+                .filter(p -> body == null || p.examBody().equals(body))
+                .sorted(Comparator.comparing(StoredPaper::createdAt).reversed())
+                .map(LeakLensService::summary)
+                .toList();
+    }
+
+    static PaperSummary summary(StoredPaper p) {
+        return new PaperSummary(p.id(), p.examBody(), p.title(), p.fingerprints().size(), p.minMatches(),
+                p.createdAt());
     }
 
     public ScanResponse scan(ScanRequest req) {
