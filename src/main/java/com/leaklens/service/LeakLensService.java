@@ -101,6 +101,14 @@ public class LeakLensService {
                 .toList();
     }
 
+    public PaperSummary paper(String paperId) {
+        StoredPaper p = index.paper(paperId);
+        if (p == null) {
+            throw new PaperNotFoundException(paperId);
+        }
+        return summary(p);
+    }
+
     static PaperSummary summary(StoredPaper p) {
         return new PaperSummary(p.id(), p.examBody(), p.title(), p.fingerprints().size(), p.minMatches(),
                 p.createdAt());

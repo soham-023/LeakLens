@@ -1,5 +1,6 @@
 package com.leaklens.web;
 
+import com.leaklens.service.PaperNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -22,6 +23,14 @@ public class ApiExceptionHandler {
     public ProblemDetail badArgument(IllegalArgumentException e) {
         ProblemDetail pd = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
         pd.setTitle("Invalid request");
+        pd.setDetail(e.getMessage());
+        return pd;
+    }
+
+    @ExceptionHandler(PaperNotFoundException.class)
+    public ProblemDetail notFound(PaperNotFoundException e) {
+        ProblemDetail pd = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
+        pd.setTitle("Paper not found");
         pd.setDetail(e.getMessage());
         return pd;
     }

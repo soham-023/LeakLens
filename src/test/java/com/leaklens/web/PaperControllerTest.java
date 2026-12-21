@@ -1,6 +1,7 @@
 package com.leaklens.web;
 
 import com.leaklens.service.LeakLensService;
+import com.leaklens.service.PaperNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -57,5 +58,15 @@ class PaperControllerTest {
                 .andExpect(jsonPath("$[0].paperId").value("p-1"))
                 .andExpect(jsonPath("$[0].questionCount").value(8))
                 .andExpect(jsonPath("$[0].fingerprints").doesNotExist());
+    }
+
+    @Test
+    void getReturnsPaperOr404() throws Exception {
+        when(service.paper("p-1")).thenReturn(new Dtos.PaperSummary("p-1", "NEET-DEMO", "Mock paper", 8, 2, Instant.EPOCH));
+        when(service.paper("missing")).thenThrow(new PaperNotFoundException("missing"));
+        mvc.perform(get("/api/papers/p-1")).andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Mock paper"));
+        mvc.perform(get("/api/papers/missing"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Paper not found"));
     }
 }

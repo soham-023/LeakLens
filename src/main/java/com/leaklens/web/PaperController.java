@@ -7,6 +7,7 @@ import com.leaklens.web.Dtos.RegisterPaperResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,5 +37,10 @@ public class PaperController {
     @GetMapping
     public List<PaperSummary> list(@RequestParam(required = false) String examBody) {
         return service.papers(examBody);
+    }
+
+    @GetMapping("/{paperId}")
+    public PaperSummary get(@PathVariable String paperId) {
+        return service.paper(paperId);
     }
 }
