@@ -46,6 +46,9 @@ public class LeakLensService {
     private static final Pattern SEGMENT_SPLIT =
             Pattern.compile("\\n\\s*\\n|\\n(?=\\s*(?:Q(?:uestion)?\\.?\\s*)?\\d{1,3}\\s*[.)]\\s)");
 
+    /** Upper bound on segments scored per scan, so one huge paste cannot monopolise the CPU. */
+    static final int MAX_SEGMENTS = 200;
+
     private final TextNormalizer normalizer;
     private final FingerprintVault vault;
     private final LeakScorer scorer;
@@ -228,6 +231,9 @@ public class LeakLensService {
         for (String s : SEGMENT_SPLIT.split(text)) {
             if (!s.isBlank()) {
                 out.add(s.trim());
+                if (out.size() == MAX_SEGMENTS) {
+                    break; // the whole message is still scored below, so nothing is silently ignored
+                }
             }
         }
         if (out.size() > 1) {

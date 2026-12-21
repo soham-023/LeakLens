@@ -31,4 +31,16 @@ class SegmentationTest {
     void whitespaceOnlySegmentsAreDropped() {
         assertThat(LeakLensService.segments("alpha\n\n   \n\nbeta")).doesNotContain("", "   ");
     }
+
+    @Test
+    void segmentCountIsCappedButWholeMessageIsKept() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 1000; i++) {
+            sb.append("question number ").append(i).append("\n\n");
+        }
+        String msg = sb.toString();
+        List<String> segs = LeakLensService.segments(msg);
+        assertThat(segs).hasSize(LeakLensService.MAX_SEGMENTS + 1);
+        assertThat(segs.get(segs.size() - 1)).isEqualTo(msg);
+    }
 }
