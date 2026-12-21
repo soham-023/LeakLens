@@ -56,6 +56,8 @@ class LeakLensIntegrationTest {
         });
         assertThat(json).doesNotContain("convex").doesNotContain("dihybrid").doesNotContain("methane");
         assertThat(service.alerts(10)).isNotEmpty();
+        assertThat(service.alerts(10, "critical")).isNotEmpty()
+                .allSatisfy(a -> assertThat(a.severity()).isEqualTo("CRITICAL"));
     }
 
     @Test

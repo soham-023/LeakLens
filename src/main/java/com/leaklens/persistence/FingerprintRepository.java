@@ -10,6 +10,7 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -64,9 +65,19 @@ public class FingerprintRepository {
     }
 
     public List<AlertRecord> findAlerts(int limit) {
-        return jdbc.query("SELECT id, paper_id, exam_body, severity, matched, total, max_probability, source, created_at FROM leak_alert ORDER BY id DESC LIMIT ?",
+        return findAlerts(limit, List.of());
+    }
+
+    /** Newest alerts first; when {@code severities} is non-empty only those severities are returned. */
+    public List<AlertRecord> findAlerts(int limit, List<String> severities) {
+        String where = severities.isEmpty() ? ""
+                : " WHERE severity IN (" + String.join(",", Collections.nCopies(severities.size(), "?")) + ")";
+        List<Object> args = new ArrayList<>(severities);
+        args.add(limit);
+        return jdbc.query("SELECT id, paper_id, exam_body, severity, matched, total, max_probability, source, created_at FROM leak_alert"
+                        + where + " ORDER BY id DESC LIMIT ?",
                 (rs, n) -> new AlertRecord(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5),
-                        rs.getInt(6), rs.getDouble(7), rs.getString(8), rs.getTimestamp(9).toInstant()), limit);
+                        rs.getInt(6), rs.getDouble(7), rs.getString(8), rs.getTimestamp(9).toInstant()), args.toArray());
     }
 
     public long countAlerts() {

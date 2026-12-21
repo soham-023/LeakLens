@@ -180,7 +180,26 @@ public class LeakLensService {
     }
 
     public List<AlertView> alerts(int limit) {
-        return repository.findAlerts(Math.max(1, Math.min(limit, 500))).stream()
+        return alerts(limit, null);
+    }
+
+    /**
+     * Newest alerts first. {@code minSeverity} (case-insensitive, e.g. "high") keeps only alerts at or above
+     * that level; null or blank returns every alert.
+     */
+    public List<AlertView> alerts(int limit, String minSeverity) {
+        List<String> severities = List.of();
+        if (minSeverity != null && !minSeverity.isBlank()) {
+            Severity min;
+            try {
+                min = Severity.valueOf(minSeverity.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("unknown severity '" + minSeverity + "'; expected one of "
+                        + Arrays.toString(Severity.values()));
+            }
+            severities = Arrays.stream(Severity.values()).filter(s -> s.compareTo(min) >= 0).map(Enum::name).toList();
+        }
+        return repository.findAlerts(Math.max(1, Math.min(limit, 500)), severities).stream()
                 .map(a -> new AlertView(a.id(), a.paperId(), a.examBody(), a.severity(), a.matched(), a.total(),
                         a.maxProbability(), a.source(), a.createdAt()))
                 .toList();
