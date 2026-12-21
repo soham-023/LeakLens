@@ -21,6 +21,9 @@ public class CoreConfig {
 
     private static final Logger log = LoggerFactory.getLogger(CoreConfig.class);
 
+    /** Prefix of the placeholder secret shipped in application.yml for local runs. */
+    static final String DEV_SECRET_PREFIX = "dev-only";
+
     @Bean
     public TextNormalizer textNormalizer() {
         return new TextNormalizer();
@@ -28,6 +31,11 @@ public class CoreConfig {
 
     @Bean
     public FingerprintVault fingerprintVault(LeakLensProperties props) {
+        if (isDevSecret(props.masterSecret())) {
+            log.warn("LeakLens is running with the built-in development master secret. "
+                    + "Set LEAKLENS_MASTER_SECRET before registering real papers: fingerprints are keyed by it "
+                    + "and cannot be re-keyed later.");
+        }
         // fixed MinHash seed: signatures must stay comparable across restarts
         return new FingerprintVault(props.masterSecret(), new MinHasher(props.minhashSize(), 0x1EA41E45L));
     }
@@ -43,6 +51,10 @@ public class CoreConfig {
                 m.examples(), m.trainingAccuracy(), Arrays.toString(m.scorer().model().weights()),
                 m.scorer().model().bias());
         return m;
+    }
+
+    static boolean isDevSecret(String secret) {
+        return secret != null && secret.startsWith(DEV_SECRET_PREFIX);
     }
 
     public static List<String> loadTrainingQuestions() throws IOException {
