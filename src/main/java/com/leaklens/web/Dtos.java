@@ -44,7 +44,7 @@ public final class Dtos {
     }
 
     public record ScanResponse(String scanId, int segments, String candidateMode, List<QuestionMatch> matches,
-                               List<PaperVerdict> papers, String explanation) {
+                               List<PaperVerdict> papers, String explanation, long tookMs) {
     }
 
     public record AlertView(long id, String paperId, String examBody, String severity, int matched, int total,

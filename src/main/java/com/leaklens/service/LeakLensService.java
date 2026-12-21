@@ -118,6 +118,7 @@ public class LeakLensService {
     }
 
     public ScanResponse scan(ScanRequest req) {
+        long started = System.nanoTime();
         scans.incrementAndGet();
         List<String> segments = segments(req.text());
         boolean exhaustive = index.questionCount() <= props.exhaustiveLimit();
@@ -179,7 +180,8 @@ public class LeakLensService {
                     p.minMatches(), sev.name(), sev.isAlert()));
         }
         return new ScanResponse(UUID.randomUUID().toString(), segments.size(),
-                exhaustive ? "lsh+exhaustive" : "lsh", matches, verdicts, explain(matches, verdicts));
+                exhaustive ? "lsh+exhaustive" : "lsh", matches, verdicts, explain(matches, verdicts),
+                (System.nanoTime() - started) / 1_000_000);
     }
 
     public List<AlertView> alerts(int limit) {

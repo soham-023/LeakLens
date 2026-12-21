@@ -47,6 +47,7 @@ class LeakLensIntegrationTest {
         String json = mvc.perform(post("/api/scan").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         Dtos.ScanResponse res = mapper.readValue(json, Dtos.ScanResponse.class);
+        assertThat(res.tookMs()).isNotNegative();
 
         assertThat(res.matches()).extracting(Dtos.QuestionMatch::questionLabel)
                 .contains("Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8");
