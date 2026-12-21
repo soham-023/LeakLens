@@ -17,18 +17,16 @@ public final class AlertPolicy {
     }
 
     public static Severity evaluate(int matched, int total, int k) {
-        
         if (total <= 0 || k <= 0) {
             throw new IllegalArgumentException("total and k must be positive");
         }
         if (matched < k) {
             return matched > 0 ? Severity.WATCH : Severity.NONE;
         }
-        
+
         double ratio = (double) matched / total;
         if (ratio >= 0.5) {
             return Severity.CRITICAL;
-            
         }
         if (ratio >= 0.25) {
             return Severity.HIGH;
