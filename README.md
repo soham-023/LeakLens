@@ -82,11 +82,15 @@ Near-duplicate and plagiarism detection is a well-studied field: shingling, MinH
 Requires JDK 21 and Maven.
 
 ```bash
-mvn test                      # 59 tests
+mvn test                      # 90 tests
 mvn spring-boot:run           # http://localhost:8080, seeds the SYNTHETIC sample paper
 # production-ish:
 LEAKLENS_MASTER_SECRET='use-a-long-random-secret' java -jar target/leaklens-0.1.0-SNAPSHOT.jar
+# or in a container:
+docker build -t leaklens . && docker run -p 8080:8080 -e LEAKLENS_MASTER_SECRET='use-a-long-random-secret' leaklens
 ```
+
+Startup fails fast on bad settings: the master secret must be at least 16 characters, `lsh-bands * lsh-rows` must fit in `minhash-size`, and `leak-threshold` must be strictly between 0 and 1. Running with the bundled `dev-only-...` secret logs a warning.
 
 ### Endpoints
 
@@ -94,8 +98,13 @@ LEAKLENS_MASTER_SECRET='use-a-long-random-secret' java -jar target/leaklens-0.1.
 |---|---|---|
 | `POST` | `/api/papers` | Register a sealed paper `{examBody, title, questions[], minMatches}` and get back a `paperId`. Only fingerprints are stored. |
 | `POST` | `/api/scan` | Scan suspicious text `{text, source}` and get per-question matches, probabilities, fired signals, per-paper severity and an explanation |
-| `GET` | `/api/alerts` | Persisted alerts (newest first) |
+| `GET` | `/api/papers` | Registered papers (metadata only, newest first); `?examBody=` filters by exam body |
+| `GET` | `/api/papers/{id}` | One paper's metadata; `404` ProblemDetail when unknown |
+| `GET` | `/api/alerts` | Persisted alerts (newest first); `?limit=` (1–500) and `?minSeverity=medium\|high\|critical` |
 | `GET` | `/api/stats` | Counts, model weights and training accuracy, LSH settings |
+| `GET` | `/actuator/health` | Health, plus `/liveness` and `/readiness` probes; `/actuator/info` for app info |
+
+Scan responses include `tookMs`, and a single scan scores at most 200 segments (plus the whole message).
 
 ### Sample request
 
@@ -145,7 +154,7 @@ Open http://localhost:8080/ after `mvn spring-boot:run`. The dashboard lets you 
 
 ## Tests
 
-59 JUnit 5 tests (`mvn test`), covering:
+90 JUnit 5 tests (`mvn test`), covering:
 
 - normalizer: NFKC, Devanagari digits, OCR folding, option labels, numbers, stopwords
 - transliteration, and the English/Hindi phonetic bridge
@@ -154,8 +163,11 @@ Open http://localhost:8080/ after `mvn spring-boot:run`. The dashboard lets you 
 - vault: different keys give different fingerprints, output is deterministic, no plaintext is stored
 - scorer: every synthetic leak variant (exact, OCR, reordered, paraphrased, Hindi/Hinglish) is flagged against the right question, and all negatives (including same-topic hard negatives) pass
 - aggregation thresholds
+- logistic regression training, L2 shrinkage and input checks; phonetic key folding; LSH banding and threshold
+- message segmentation and the per-scan segment cap
+- configuration validation and the dev-secret warning
 - `@WebMvcTest` controller slices
-- a full `@SpringBootTest` covering register, scan, alert and the no-plaintext checks
+- a full `@SpringBootTest` covering register, scan, alert filters, actuator health and the no-plaintext checks
 
 ## Limitations
 
