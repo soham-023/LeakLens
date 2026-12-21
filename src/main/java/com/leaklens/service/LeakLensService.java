@@ -13,6 +13,7 @@ import com.leaklens.persistence.AlertRecord;
 import com.leaklens.persistence.FingerprintRepository;
 import com.leaklens.persistence.StoredPaper;
 import com.leaklens.web.Dtos.AlertView;
+import com.leaklens.web.Dtos.PaperSummary;
 import com.leaklens.web.Dtos.PaperVerdict;
 import com.leaklens.web.Dtos.QuestionMatch;
 import com.leaklens.web.Dtos.RegisterPaperRequest;
@@ -44,6 +45,9 @@ public class LeakLensService {
     /** Splits forwarded messages into question-sized segments. */
     private static final Pattern SEGMENT_SPLIT =
             Pattern.compile("\\n\\s*\\n|\\n(?=\\s*(?:Q(?:uestion)?\\.?\\s*)?\\d{1,3}\\s*[.)]\\s)");
+
+    /** Upper bound on segments scored per scan, so one huge paste cannot monopolise the CPU. */
+    static final int MAX_SEGMENTS = 200;
 
     private final TextNormalizer normalizer;
     private final FingerprintVault vault;
@@ -90,7 +94,31 @@ public class LeakLensService {
                 "keyed fingerprints only (MinHash " + vault.minHasher().size() + " slots, SimHash 64-bit, HMAC'd numbers)");
     }
 
+    /** Registered papers, newest first, optionally limited to one exam body. */
+    public List<PaperSummary> papers(String examBody) {
+        String body = examBody == null || examBody.isBlank() ? null : examBody.trim().toUpperCase(Locale.ROOT);
+        return index.papers().stream()
+                .filter(p -> body == null || p.examBody().equals(body))
+                .sorted(Comparator.comparing(StoredPaper::createdAt).reversed())
+                .map(LeakLensService::summary)
+                .toList();
+    }
+
+    public PaperSummary paper(String paperId) {
+        StoredPaper p = index.paper(paperId);
+        if (p == null) {
+            throw new PaperNotFoundException(paperId);
+        }
+        return summary(p);
+    }
+
+    static PaperSummary summary(StoredPaper p) {
+        return new PaperSummary(p.id(), p.examBody(), p.title(), p.fingerprints().size(), p.minMatches(),
+                p.createdAt());
+    }
+
     public ScanResponse scan(ScanRequest req) {
+        long started = System.nanoTime();
         scans.incrementAndGet();
         List<String> segments = segments(req.text());
         boolean exhaustive = index.questionCount() <= props.exhaustiveLimit();
@@ -152,11 +180,31 @@ public class LeakLensService {
                     p.minMatches(), sev.name(), sev.isAlert()));
         }
         return new ScanResponse(UUID.randomUUID().toString(), segments.size(),
-                exhaustive ? "lsh+exhaustive" : "lsh", matches, verdicts, explain(matches, verdicts));
+                exhaustive ? "lsh+exhaustive" : "lsh", matches, verdicts, explain(matches, verdicts),
+                (System.nanoTime() - started) / 1_000_000);
     }
 
     public List<AlertView> alerts(int limit) {
-        return repository.findAlerts(Math.max(1, Math.min(limit, 500))).stream()
+        return alerts(limit, null);
+    }
+
+    /**
+     * Newest alerts first. {@code minSeverity} (case-insensitive, e.g. "high") keeps only alerts at or above
+     * that level; null or blank returns every alert.
+     */
+    public List<AlertView> alerts(int limit, String minSeverity) {
+        List<String> severities = List.of();
+        if (minSeverity != null && !minSeverity.isBlank()) {
+            Severity min;
+            try {
+                min = Severity.valueOf(minSeverity.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("unknown severity '" + minSeverity + "'; expected one of "
+                        + Arrays.toString(Severity.values()));
+            }
+            severities = Arrays.stream(Severity.values()).filter(s -> s.compareTo(min) >= 0).map(Enum::name).toList();
+        }
+        return repository.findAlerts(Math.max(1, Math.min(limit, 500)), severities).stream()
                 .map(a -> new AlertView(a.id(), a.paperId(), a.examBody(), a.severity(), a.matched(), a.total(),
                         a.maxProbability(), a.source(), a.createdAt()))
                 .toList();
@@ -185,6 +233,9 @@ public class LeakLensService {
         for (String s : SEGMENT_SPLIT.split(text)) {
             if (!s.isBlank()) {
                 out.add(s.trim());
+                if (out.size() == MAX_SEGMENTS) {
+                    break; // the whole message is still scored below, so nothing is silently ignored
+                }
             }
         }
         if (out.size() > 1) {

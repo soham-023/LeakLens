@@ -16,7 +16,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -47,6 +49,7 @@ class LeakLensIntegrationTest {
         String json = mvc.perform(post("/api/scan").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         Dtos.ScanResponse res = mapper.readValue(json, Dtos.ScanResponse.class);
+        assertThat(res.tookMs()).isNotNegative();
 
         assertThat(res.matches()).extracting(Dtos.QuestionMatch::questionLabel)
                 .contains("Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8");
@@ -56,6 +59,8 @@ class LeakLensIntegrationTest {
         });
         assertThat(json).doesNotContain("convex").doesNotContain("dihybrid").doesNotContain("methane");
         assertThat(service.alerts(10)).isNotEmpty();
+        assertThat(service.alerts(10, "critical")).isNotEmpty()
+                .allSatisfy(a -> assertThat(a.severity()).isEqualTo("CRITICAL"));
     }
 
     @Test
@@ -85,5 +90,12 @@ class LeakLensIntegrationTest {
             assertThat(m.questionLabel()).isEqualTo("Q2");
         });
         assertThat(service.stats().papers()).isGreaterThanOrEqualTo(2);
+    }
+
+    @Test
+    void healthAndLivenessProbesAreUp() throws Exception {
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
+        mvc.perform(get("/actuator/health/liveness")).andExpect(status().isOk());
+        mvc.perform(get("/actuator/info")).andExpect(status().isOk()).andExpect(jsonPath("$.app.name").value("LeakLens"));
     }
 }

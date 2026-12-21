@@ -1,6 +1,7 @@
 package com.leaklens.web;
 
 import com.leaklens.service.LeakLensService;
+import com.leaklens.service.PaperNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -8,10 +9,14 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
+import java.util.List;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -42,5 +47,26 @@ class PaperControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Invalid request"));
         verify(service, never()).register(any());
+    }
+
+    @Test
+    void listReturnsMetadataOnly() throws Exception {
+        when(service.papers("neet-demo")).thenReturn(List.of(
+                new Dtos.PaperSummary("p-1", "NEET-DEMO", "Mock paper", 8, 2, Instant.EPOCH)));
+        mvc.perform(get("/api/papers").param("examBody", "neet-demo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].paperId").value("p-1"))
+                .andExpect(jsonPath("$[0].questionCount").value(8))
+                .andExpect(jsonPath("$[0].fingerprints").doesNotExist());
+    }
+
+    @Test
+    void getReturnsPaperOr404() throws Exception {
+        when(service.paper("p-1")).thenReturn(new Dtos.PaperSummary("p-1", "NEET-DEMO", "Mock paper", 8, 2, Instant.EPOCH));
+        when(service.paper("missing")).thenThrow(new PaperNotFoundException("missing"));
+        mvc.perform(get("/api/papers/p-1")).andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Mock paper"));
+        mvc.perform(get("/api/papers/missing"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Paper not found"));
     }
 }

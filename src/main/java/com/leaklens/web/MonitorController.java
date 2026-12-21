@@ -32,8 +32,9 @@ public class MonitorController {
     }
 
     @GetMapping("/alerts")
-    public List<AlertView> alerts(@RequestParam(defaultValue = "50") int limit) {
-        return service.alerts(limit);
+    public List<AlertView> alerts(@RequestParam(defaultValue = "50") int limit,
+                                  @RequestParam(required = false) String minSeverity) {
+        return service.alerts(limit, minSeverity);
     }
 
     @GetMapping("/stats")
