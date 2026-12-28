@@ -66,4 +66,18 @@ class MonitorControllerTest {
         when(service.alerts(50, "bogus")).thenThrow(new IllegalArgumentException("unknown severity 'bogus'"));
         mvc.perform(get("/api/alerts").param("minSeverity", "bogus")).andExpect(status().isBadRequest());
     }
+
+    @Test
+    void malformedJsonIsA400ProblemDetail() throws Exception {
+        mvc.perform(post("/api/scan").contentType(MediaType.APPLICATION_JSON).content("{\"text\": "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Malformed request body"));
+    }
+
+    @Test
+    void nonNumericLimitNamesTheParameter() throws Exception {
+        mvc.perform(get("/api/alerts").param("limit", "ten"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("limit: 'ten' is not a valid int"));
+    }
 }
