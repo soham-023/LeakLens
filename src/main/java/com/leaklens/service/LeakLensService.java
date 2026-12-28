@@ -22,6 +22,8 @@ import com.leaklens.web.Dtos.ScanRequest;
 import com.leaklens.web.Dtos.ScanResponse;
 import com.leaklens.web.Dtos.StatsResponse;
 import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -41,6 +43,9 @@ import java.util.regex.Pattern;
 
 @Service
 public class LeakLensService {
+
+    /** Logs ids, counts and scores only; question text and scanned text are never logged. */
+    private static final Logger log = LoggerFactory.getLogger(LeakLensService.class);
 
     /** Splits forwarded messages into question-sized segments. */
     private static final Pattern SEGMENT_SPLIT =
@@ -78,6 +83,7 @@ public class LeakLensService {
     @PostConstruct
     void loadIndex() {
         repository.findAll().forEach(index::add);
+        log.info("Fingerprint index loaded: {} papers, {} questions", index.papers().size(), index.questionCount());
     }
 
     public RegisterPaperResponse register(RegisterPaperRequest req) {
@@ -102,6 +108,7 @@ public class LeakLensService {
                 Instant.now(), List.copyOf(fps));
         repository.save(paper);
         index.add(paper);
+        log.info("Registered paper {} for {} ({} questions, alert at {})", paper.id(), body, fps.size(), k);
         // the plaintext questions go out of scope here; nothing but fingerprints was persisted
         return new RegisterPaperResponse(paper.id(), body, fps.size(), k,
                 "keyed fingerprints only (MinHash " + vault.minHasher().size() + " slots, SimHash 64-bit, HMAC'd numbers)");
@@ -175,15 +182,20 @@ public class LeakLensService {
             Severity sev = AlertPolicy.evaluate(matched, p.fingerprints().size(), p.minMatches());
             double maxP = e.getValue().stream().mapToDouble(QuestionMatch::probability).max().orElse(0);
             if (sev.isAlert()) {
+                log.warn("Leak alert {} on paper {} ({}): {} of {} questions matched, max p={}, source={}",
+                        sev, p.id(), p.examBody(), matched, p.fingerprints().size(), round3(maxP), req.source());
                 repository.saveAlert(new AlertRecord(0, p.id(), p.examBody(), sev.name(), matched,
                         p.fingerprints().size(), maxP, req.source(), Instant.now()));
             }
             verdicts.add(new PaperVerdict(p.id(), p.examBody(), p.title(), matched, p.fingerprints().size(),
                     p.minMatches(), sev.name(), sev.isAlert()));
         }
+        long tookMs = (System.nanoTime() - started) / 1_000_000;
+        log.debug("Scan of {} segments ({} mode) found {} matches across {} papers in {} ms", segments.size(),
+                exhaustive ? "lsh+exhaustive" : "lsh", matches.size(), verdicts.size(), tookMs);
         return new ScanResponse(UUID.randomUUID().toString(), segments.size(),
                 exhaustive ? "lsh+exhaustive" : "lsh", matches, verdicts, explain(matches, verdicts),
-                (System.nanoTime() - started) / 1_000_000, threshold);
+                tookMs, threshold);
     }
 
     /** LSH candidates for the segments, plus every question of {@code body} when the index is small. */
