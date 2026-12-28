@@ -5,6 +5,7 @@ import com.leaklens.core.vault.QuestionFingerprint;
 import com.leaklens.persistence.StoredPaper;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,8 +47,23 @@ public class FingerprintIndex {
         return papers.get(id);
     }
 
+    /**
+     * The fingerprint a ref points at.
+     *
+     * @throws PaperNotFoundException   when the ref names a paper that is not in the index
+     * @throws IllegalArgumentException when the question index is outside the paper
+     */
     public QuestionFingerprint fingerprint(QuestionRef ref) {
-        return papers.get(ref.paperId()).fingerprints().get(ref.index());
+        StoredPaper paper = papers.get(ref.paperId());
+        if (paper == null) {
+            throw new PaperNotFoundException(ref.paperId());
+        }
+        List<QuestionFingerprint> fps = paper.fingerprints();
+        if (ref.index() < 0 || ref.index() >= fps.size()) {
+            throw new IllegalArgumentException("paper " + ref.paperId() + " has " + fps.size()
+                    + " questions; no question at index " + ref.index());
+        }
+        return fps.get(ref.index());
     }
 
     public int questionCount() {

@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 class FingerprintIndexTest {
@@ -65,5 +66,17 @@ class FingerprintIndexTest {
     @Test
     void lshThresholdFollowsBandsAndRows() {
         assertThat(new FingerprintIndex(32, 4).lshThreshold()).isCloseTo(Math.pow(1.0 / 32, 1.0 / 4), within(1e-12));
+    }
+
+    @Test
+    void fingerprintOfUnknownPaperOrIndexFailsClearly() {
+        FingerprintIndex index = new FingerprintIndex(BANDS, ROWS);
+        index.add(paper("p1", "A", fp(1)));
+        assertThatThrownBy(() -> index.fingerprint(new FingerprintIndex.QuestionRef("nope", 0)))
+                .isInstanceOf(PaperNotFoundException.class).hasMessageContaining("nope");
+        assertThatThrownBy(() -> index.fingerprint(new FingerprintIndex.QuestionRef("p1", 1)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no question at index 1");
+        assertThatThrownBy(() -> index.fingerprint(new FingerprintIndex.QuestionRef("p1", -1)))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }
