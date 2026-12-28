@@ -82,7 +82,7 @@ Near-duplicate and plagiarism detection is a well-studied field: shingling, MinH
 Requires JDK 21 and Maven.
 
 ```bash
-mvn test                      # 90 tests
+mvn test                      # 125 tests
 mvn spring-boot:run           # http://localhost:8080, seeds the SYNTHETIC sample paper
 # production-ish:
 LEAKLENS_MASTER_SECRET='use-a-long-random-secret' java -jar target/leaklens-0.1.0-SNAPSHOT.jar
@@ -97,14 +97,26 @@ Startup fails fast on bad settings: the master secret must be at least 16 charac
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/api/papers` | Register a sealed paper `{examBody, title, questions[], minMatches}` and get back a `paperId`. Only fingerprints are stored. |
-| `POST` | `/api/scan` | Scan suspicious text `{text, source}` and get per-question matches, probabilities, fired signals, per-paper severity and an explanation |
+| `POST` | `/api/scan` | Scan suspicious text `{text, source, threshold}` and get per-question matches, probabilities, fired signals, per-paper severity and an explanation. `threshold` (optional, strictly between 0 and 1) overrides `leaklens.leak-threshold` for this scan |
 | `GET` | `/api/papers` | Registered papers (metadata only, newest first); `?examBody=` filters by exam body |
 | `GET` | `/api/papers/{id}` | One paper's metadata; `404` ProblemDetail when unknown |
-| `GET` | `/api/alerts` | Persisted alerts (newest first); `?limit=` (1–500) and `?minSeverity=medium\|high\|critical` |
+| `GET` | `/api/alerts` | Persisted alerts (newest first); `?limit=` (1–500, default 50), `?offset=` (default 0) for paging, and `?minSeverity=medium\|high\|critical` |
 | `GET` | `/api/stats` | Counts, model weights and training accuracy, LSH settings |
 | `GET` | `/actuator/health` | Health, plus `/liveness` and `/readiness` probes; `/actuator/info` for app info |
 
-Scan responses include `tookMs`, and a single scan scores at most 200 segments (plus the whole message).
+Scan responses include `tookMs` and the `threshold` used, and a single scan scores at most 200 segments (plus the whole message).
+
+A paper is rejected if a question is empty after normalisation or two questions are the same after normalisation; the error names the question positions (for example `question 3 duplicates question 1`).
+
+### Errors
+
+Every error is an RFC 9457 `ProblemDetail` JSON body:
+
+| Status | `title` | When |
+|---|---|---|
+| `400` | `Invalid request` | A field fails validation (the `detail` lists each `field: message`), a query parameter has the wrong type (`limit: 'ten' is not a valid int`), or the service rejects the input (unknown severity, negative offset, duplicate question) |
+| `400` | `Malformed request body` | The body is not valid JSON or does not match the request shape |
+| `404` | `Paper not found` | `GET /api/papers/{id}` with an unknown id |
 
 ### Sample request
 
@@ -154,7 +166,7 @@ Open http://localhost:8080/ after `mvn spring-boot:run`. The dashboard lets you 
 
 ## Tests
 
-90 JUnit 5 tests (`mvn test`), covering:
+125 JUnit 5 tests (`mvn test`), covering:
 
 - normalizer: NFKC, Devanagari digits, OCR folding, option labels, numbers, stopwords
 - transliteration, and the English/Hindi phonetic bridge
@@ -165,9 +177,11 @@ Open http://localhost:8080/ after `mvn spring-boot:run`. The dashboard lets you 
 - aggregation thresholds
 - logistic regression training, L2 shrinkage and input checks; phonetic key folding; LSH banding and threshold
 - message segmentation and the per-scan segment cap
+- `FingerprintIndex` lookups (fingerprint by ref, question count, per-body refs) and the fingerprint column encodings
+- `LeakLensService` with a mocked repository: registration, duplicate and empty questions, scan thresholds, alert paging and severity filters, stats
 - configuration validation and the dev-secret warning
-- `@WebMvcTest` controller slices
-- a full `@SpringBootTest` covering register, scan, alert filters, actuator health and the no-plaintext checks
+- `@WebMvcTest` controller slices, including validation details and malformed-JSON / bad-parameter errors
+- a full `@SpringBootTest` covering register, scan, alert filters and paging, actuator health and the no-plaintext checks
 
 ## Limitations
 
@@ -182,7 +196,7 @@ Open http://localhost:8080/ after `mvn spring-boot:run`. The dashboard lets you 
 
 - Built **LeakLens**, a privacy-preserving exam-leak detector in Java 21 / Spring Boot 3. Sealed papers are stored only as HMAC-keyed MinHash/SimHash fingerprints, so the monitoring service never holds question text.
 - Implemented a pure-Java NLP and similarity pipeline: NFKC + OCR-confusion folding, rule-based Devanagari→Latin transliteration with phonetic keys, shingling, MinHash with LSH banding, and SimHash. It matches OCR-noisy, reordered, paraphrased and Hinglish leak variants.
-- Trained a logistic-regression combiner in Java at startup on augmented synthetic data (training accuracy 0.996), added k-of-n paper-level alerting with severity levels and REST APIs, and shipped it with 59 JUnit tests and GitHub Actions CI.
+- Trained a logistic-regression combiner in Java at startup on augmented synthetic data (training accuracy 0.996), added k-of-n paper-level alerting with severity levels and REST APIs, and shipped it with 125 JUnit tests and GitHub Actions CI.
 
 ## Project layout
 
