@@ -207,6 +207,17 @@ public class LeakLensService {
      * that level; null or blank returns every alert.
      */
     public List<AlertView> alerts(int limit, String minSeverity) {
+        return alerts(limit, 0, minSeverity);
+    }
+
+    /**
+     * One page of alerts, newest first. {@code offset} skips that many of the newest matching alerts, so
+     * {@code (limit=50, offset=50)} is the second page.
+     */
+    public List<AlertView> alerts(int limit, int offset, String minSeverity) {
+        if (offset < 0) {
+            throw new IllegalArgumentException("offset must not be negative (got " + offset + ")");
+        }
         List<String> severities = List.of();
         if (minSeverity != null && !minSeverity.isBlank()) {
             Severity min;
@@ -218,7 +229,7 @@ public class LeakLensService {
             }
             severities = Arrays.stream(Severity.values()).filter(s -> s.compareTo(min) >= 0).map(Enum::name).toList();
         }
-        return repository.findAlerts(Math.max(1, Math.min(limit, MAX_ALERT_LIMIT)), severities).stream()
+        return repository.findAlerts(Math.max(1, Math.min(limit, MAX_ALERT_LIMIT)), offset, severities).stream()
                 .map(a -> new AlertView(a.id(), a.paperId(), a.examBody(), a.severity(), a.matched(), a.total(),
                         a.maxProbability(), a.source(), a.createdAt()))
                 .toList();

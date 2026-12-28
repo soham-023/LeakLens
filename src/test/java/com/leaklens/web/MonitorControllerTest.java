@@ -49,7 +49,7 @@ class MonitorControllerTest {
 
     @Test
     void alertsAndStatsAreServed() throws Exception {
-        when(service.alerts(50, null)).thenReturn(List.of(new Dtos.AlertView(1, "p-1", "DEMO", "CRITICAL", 5, 8, 0.99, "tg", Instant.EPOCH)));
+        when(service.alerts(50, 0, null)).thenReturn(List.of(new Dtos.AlertView(1, "p-1", "DEMO", "CRITICAL", 5, 8, 0.99, "tg", Instant.EPOCH)));
         when(service.stats()).thenReturn(new Dtos.StatsResponse(1, 8, 3, 1, Map.of("trainingData", "synthetic"), Map.of("bands", 32), "fingerprints only"));
         mvc.perform(get("/api/alerts")).andExpect(status().isOk()).andExpect(jsonPath("$[0].severity").value("CRITICAL"));
         mvc.perform(get("/api/stats")).andExpect(status().isOk())
@@ -59,11 +59,11 @@ class MonitorControllerTest {
 
     @Test
     void alertsPassSeverityFilterThrough() throws Exception {
-        when(service.alerts(10, "high")).thenReturn(List.of());
+        when(service.alerts(10, 0, "high")).thenReturn(List.of());
         mvc.perform(get("/api/alerts").param("limit", "10").param("minSeverity", "high"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
-        when(service.alerts(50, "bogus")).thenThrow(new IllegalArgumentException("unknown severity 'bogus'"));
+        when(service.alerts(50, 0, "bogus")).thenThrow(new IllegalArgumentException("unknown severity 'bogus'"));
         mvc.perform(get("/api/alerts").param("minSeverity", "bogus")).andExpect(status().isBadRequest());
     }
 
@@ -79,5 +79,17 @@ class MonitorControllerTest {
         mvc.perform(get("/api/alerts").param("limit", "ten"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("limit: 'ten' is not a valid int"));
+    }
+
+    @Test
+    void alertsPassOffsetThroughAndRejectNegativeOffset() throws Exception {
+        when(service.alerts(20, 40, null)).thenReturn(List.of(new Dtos.AlertView(3, "p-1", "DEMO", "HIGH", 3, 8, 0.9, "tg", Instant.EPOCH)));
+        mvc.perform(get("/api/alerts").param("limit", "20").param("offset", "40"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(3));
+        when(service.alerts(50, -1, null)).thenThrow(new IllegalArgumentException("offset must not be negative (got -1)"));
+        mvc.perform(get("/api/alerts").param("offset", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("offset must not be negative (got -1)"));
     }
 }

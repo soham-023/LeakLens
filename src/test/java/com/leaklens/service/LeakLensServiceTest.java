@@ -125,14 +125,14 @@ class LeakLensServiceTest {
 
     @Test
     void alertsExpandMinSeverityAndClampLimit() {
-        when(repository.findAlerts(anyInt(), anyList())).thenReturn(List.of(
+        when(repository.findAlerts(anyInt(), anyInt(), anyList())).thenReturn(List.of(
                 new AlertRecord(7, "p", "DEMO", "HIGH", 3, 8, 0.9, "tg", Instant.EPOCH)));
         assertThat(service.alerts(10_000, "high")).singleElement()
                 .satisfies(a -> assertThat(a.id()).isEqualTo(7));
-        verify(repository).findAlerts(LeakLensService.MAX_ALERT_LIMIT, List.of("HIGH", "CRITICAL"));
+        verify(repository).findAlerts(LeakLensService.MAX_ALERT_LIMIT, 0, List.of("HIGH", "CRITICAL"));
 
         service.alerts(0, null);
-        verify(repository).findAlerts(eq(1), eq(List.of()));
+        verify(repository).findAlerts(eq(1), eq(0), eq(List.of()));
     }
 
     @Test
@@ -175,5 +175,13 @@ class LeakLensServiceTest {
         assertThat(register("demo", null,
                 "A train covers 180 km in 3 hours. Find its speed.",
                 "A train covers 240 km in 4 hours. Find its speed.").questionCount()).isEqualTo(2);
+    }
+
+    @Test
+    void alertsPageWithOffsetAndRejectNegativeOffset() {
+        service.alerts(25, 50, "medium");
+        verify(repository).findAlerts(25, 50, List.of("MEDIUM", "HIGH", "CRITICAL"));
+        assertThatThrownBy(() -> service.alerts(25, -5, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("offset");
     }
 }
