@@ -154,4 +154,26 @@ class LeakLensServiceTest {
         assertThat(stats.lsh()).containsEntry("bands", 32);
         verify(repository, org.mockito.Mockito.never()).saveAlert(any());
     }
+
+    @Test
+    void emptyQuestionIsRejectedByPosition() {
+        assertThatThrownBy(() -> register("demo", null, Q1, "(a) (b) ?? !!"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("question 2 has no usable content");
+    }
+
+    @Test
+    void duplicateQuestionsAreRejectedWithBothPositions() {
+        assertThatThrownBy(() -> register("demo", null, Q1, Q2, Q1.toUpperCase()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("question 3 duplicates question 1");
+        verify(repository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void questionsDifferingOnlyInNumbersAreNotDuplicates() {
+        assertThat(register("demo", null,
+                "A train covers 180 km in 3 hours. Find its speed.",
+                "A train covers 240 km in 4 hours. Find its speed.").questionCount()).isEqualTo(2);
+    }
 }

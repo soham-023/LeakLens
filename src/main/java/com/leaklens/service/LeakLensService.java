@@ -83,10 +83,17 @@ public class LeakLensService {
     public RegisterPaperResponse register(RegisterPaperRequest req) {
         String body = req.examBody().trim().toUpperCase(Locale.ROOT);
         List<QuestionFingerprint> fps = new ArrayList<>();
-        for (String q : req.questions()) {
-            var norm = normalizer.normalize(q);
+        Map<String, Integer> seen = new HashMap<>();
+        for (int i = 0; i < req.questions().size(); i++) {
+            var norm = normalizer.normalize(req.questions().get(i));
             if (norm.isEmpty()) {
-                throw new IllegalArgumentException("a question has no usable content after normalisation");
+                throw new IllegalArgumentException("question " + (i + 1) + " has no usable content after normalisation");
+            }
+            String key = norm.canonical() + "|" + new java.util.TreeSet<>(norm.numbers());
+            Integer first = seen.putIfAbsent(key, i + 1);
+            if (first != null) {
+                throw new IllegalArgumentException("question " + (i + 1) + " duplicates question " + first
+                        + " after normalisation; register each question once");
             }
             fps.add(vault.fingerprint(body, norm));
         }
