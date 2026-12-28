@@ -69,4 +69,33 @@ class PaperControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Paper not found"));
     }
+
+    @Test
+    void validationDetailNamesEachBadField() throws Exception {
+        mvc.perform(post("/api/papers").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"examBody\":\"demo\",\"title\":\"\",\"questions\":[\"q 1\"],\"minMatches\":0}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("minMatches")))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("title")));
+        verify(service, never()).register(any());
+    }
+
+    @Test
+    void blankQuestionInListIsRejected() throws Exception {
+        mvc.perform(post("/api/papers").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"examBody\":\"demo\",\"title\":\"t\",\"questions\":[\"q 1\",\"  \"]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("questions[1]")));
+    }
+
+    @Test
+    void serviceRejectionBecomes400WithItsMessage() throws Exception {
+        when(service.register(any())).thenThrow(
+                new IllegalArgumentException("question 2 duplicates question 1 after normalisation; register each question once"));
+        mvc.perform(post("/api/papers").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"examBody\":\"demo\",\"title\":\"t\",\"questions\":[\"q 1\",\"Q 1\"]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid request"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.startsWith("question 2 duplicates question 1")));
+    }
 }
