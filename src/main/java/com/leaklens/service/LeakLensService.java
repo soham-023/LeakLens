@@ -22,6 +22,8 @@ import com.leaklens.web.Dtos.ScanRequest;
 import com.leaklens.web.Dtos.ScanResponse;
 import com.leaklens.web.Dtos.StatsResponse;
 import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -42,12 +44,21 @@ import java.util.regex.Pattern;
 @Service
 public class LeakLensService {
 
+    /** Logs ids, counts and scores only; question text and scanned text are never logged. */
+    private static final Logger log = LoggerFactory.getLogger(LeakLensService.class);
+
     /** Splits forwarded messages into question-sized segments. */
     private static final Pattern SEGMENT_SPLIT =
             Pattern.compile("\\n\\s*\\n|\\n(?=\\s*(?:Q(?:uestion)?\\.?\\s*)?\\d{1,3}\\s*[.)]\\s)");
 
     /** Upper bound on segments scored per scan, so one huge paste cannot monopolise the CPU. */
     static final int MAX_SEGMENTS = 200;
+
+    /** Questions that must match before a paper alerts, when the exam body does not say. */
+    static final int DEFAULT_MIN_MATCHES = 2;
+
+    /** Most alerts a single {@code GET /api/alerts} call returns. */
+    static final int MAX_ALERT_LIMIT = 500;
 
     private final TextNormalizer normalizer;
     private final FingerprintVault vault;
@@ -72,23 +83,32 @@ public class LeakLensService {
     @PostConstruct
     void loadIndex() {
         repository.findAll().forEach(index::add);
+        log.info("Fingerprint index loaded: {} papers, {} questions", index.papers().size(), index.questionCount());
     }
 
     public RegisterPaperResponse register(RegisterPaperRequest req) {
         String body = req.examBody().trim().toUpperCase(Locale.ROOT);
         List<QuestionFingerprint> fps = new ArrayList<>();
-        for (String q : req.questions()) {
-            var norm = normalizer.normalize(q);
+        Map<String, Integer> seen = new HashMap<>();
+        for (int i = 0; i < req.questions().size(); i++) {
+            var norm = normalizer.normalize(req.questions().get(i));
             if (norm.isEmpty()) {
-                throw new IllegalArgumentException("a question has no usable content after normalisation");
+                throw new IllegalArgumentException("question " + (i + 1) + " has no usable content after normalisation");
+            }
+            String key = norm.canonical() + "|" + new java.util.TreeSet<>(norm.numbers());
+            Integer first = seen.putIfAbsent(key, i + 1);
+            if (first != null) {
+                throw new IllegalArgumentException("question " + (i + 1) + " duplicates question " + first
+                        + " after normalisation; register each question once");
             }
             fps.add(vault.fingerprint(body, norm));
         }
-        int k = req.minMatches() == null ? Math.min(2, fps.size()) : Math.min(req.minMatches(), fps.size());
+        int k = req.minMatches() == null ? Math.min(DEFAULT_MIN_MATCHES, fps.size()) : Math.min(req.minMatches(), fps.size());
         StoredPaper paper = new StoredPaper(UUID.randomUUID().toString(), body, req.title().trim(), k,
                 Instant.now(), List.copyOf(fps));
         repository.save(paper);
         index.add(paper);
+        log.info("Registered paper {} for {} ({} questions, alert at {})", paper.id(), body, fps.size(), k);
         // the plaintext questions go out of scope here; nothing but fingerprints was persisted
         return new RegisterPaperResponse(paper.id(), body, fps.size(), k,
                 "keyed fingerprints only (MinHash " + vault.minHasher().size() + " slots, SimHash 64-bit, HMAC'd numbers)");
@@ -122,24 +142,13 @@ public class LeakLensService {
         scans.incrementAndGet();
         List<String> segments = segments(req.text());
         boolean exhaustive = index.questionCount() <= props.exhaustiveLimit();
+        double threshold = req.threshold() == null ? props.leakThreshold() : req.threshold();
 
         Map<FingerprintIndex.QuestionRef, ScoreResult> best = new HashMap<>();
         for (String body : index.examBodies()) {
             List<QuestionFingerprint> segFps = segments.stream()
                     .map(s -> vault.fingerprint(body, normalizer.normalize(s))).toList();
-            Set<FingerprintIndex.QuestionRef> candidates = new HashSet<>();
-            for (QuestionFingerprint sf : segFps) {
-                candidates.addAll(index.lshCandidates(sf.minhash()));
-            }
-            if (exhaustive) {
-                for (StoredPaper p : index.papers()) {
-                    if (p.examBody().equals(body)) {
-                        for (int i = 0; i < p.fingerprints().size(); i++) {
-                            candidates.add(new FingerprintIndex.QuestionRef(p.id(), i));
-                        }
-                    }
-                }
-            }
+            Set<FingerprintIndex.QuestionRef> candidates = candidates(body, segFps, exhaustive);
             for (FingerprintIndex.QuestionRef ref : candidates) {
                 StoredPaper p = index.paper(ref.paperId());
                 if (!p.examBody().equals(body)) {
@@ -156,7 +165,7 @@ public class LeakLensService {
         List<QuestionMatch> matches = new ArrayList<>();
         Map<String, List<QuestionMatch>> byPaper = new LinkedHashMap<>();
         best.entrySet().stream()
-                .filter(e -> e.getValue().isLeak(props.leakThreshold()))
+                .filter(e -> e.getValue().isLeak(threshold))
                 .sorted(Comparator.comparingDouble((Map.Entry<FingerprintIndex.QuestionRef, ScoreResult> e) -> -e.getValue().probability()))
                 .forEach(e -> {
                     ScoreResult r = e.getValue();
@@ -173,15 +182,33 @@ public class LeakLensService {
             Severity sev = AlertPolicy.evaluate(matched, p.fingerprints().size(), p.minMatches());
             double maxP = e.getValue().stream().mapToDouble(QuestionMatch::probability).max().orElse(0);
             if (sev.isAlert()) {
+                log.warn("Leak alert {} on paper {} ({}): {} of {} questions matched, max p={}, source={}",
+                        sev, p.id(), p.examBody(), matched, p.fingerprints().size(), round3(maxP), req.source());
                 repository.saveAlert(new AlertRecord(0, p.id(), p.examBody(), sev.name(), matched,
                         p.fingerprints().size(), maxP, req.source(), Instant.now()));
             }
             verdicts.add(new PaperVerdict(p.id(), p.examBody(), p.title(), matched, p.fingerprints().size(),
                     p.minMatches(), sev.name(), sev.isAlert()));
         }
+        long tookMs = (System.nanoTime() - started) / 1_000_000;
+        log.debug("Scan of {} segments ({} mode) found {} matches across {} papers in {} ms", segments.size(),
+                exhaustive ? "lsh+exhaustive" : "lsh", matches.size(), verdicts.size(), tookMs);
         return new ScanResponse(UUID.randomUUID().toString(), segments.size(),
                 exhaustive ? "lsh+exhaustive" : "lsh", matches, verdicts, explain(matches, verdicts),
-                (System.nanoTime() - started) / 1_000_000);
+                tookMs, threshold);
+    }
+
+    /** LSH candidates for the segments, plus every question of {@code body} when the index is small. */
+    private Set<FingerprintIndex.QuestionRef> candidates(String body, List<QuestionFingerprint> segFps,
+                                                         boolean exhaustive) {
+        Set<FingerprintIndex.QuestionRef> out = new HashSet<>();
+        for (QuestionFingerprint sf : segFps) {
+            out.addAll(index.lshCandidates(sf.minhash()));
+        }
+        if (exhaustive) {
+            out.addAll(index.refsFor(body));
+        }
+        return out;
     }
 
     public List<AlertView> alerts(int limit) {
@@ -193,6 +220,17 @@ public class LeakLensService {
      * that level; null or blank returns every alert.
      */
     public List<AlertView> alerts(int limit, String minSeverity) {
+        return alerts(limit, 0, minSeverity);
+    }
+
+    /**
+     * One page of alerts, newest first. {@code offset} skips that many of the newest matching alerts, so
+     * {@code (limit=50, offset=50)} is the second page.
+     */
+    public List<AlertView> alerts(int limit, int offset, String minSeverity) {
+        if (offset < 0) {
+            throw new IllegalArgumentException("offset must not be negative (got " + offset + ")");
+        }
         List<String> severities = List.of();
         if (minSeverity != null && !minSeverity.isBlank()) {
             Severity min;
@@ -204,7 +242,7 @@ public class LeakLensService {
             }
             severities = Arrays.stream(Severity.values()).filter(s -> s.compareTo(min) >= 0).map(Enum::name).toList();
         }
-        return repository.findAlerts(Math.max(1, Math.min(limit, 500)), severities).stream()
+        return repository.findAlerts(Math.max(1, Math.min(limit, MAX_ALERT_LIMIT)), offset, severities).stream()
                 .map(a -> new AlertView(a.id(), a.paperId(), a.examBody(), a.severity(), a.matched(), a.total(),
                         a.maxProbability(), a.source(), a.createdAt()))
                 .toList();
@@ -213,19 +251,24 @@ public class LeakLensService {
     public StatsResponse stats() {
         Map<String, Object> model = new LinkedHashMap<>();
         model.put("type", "logistic regression over [minhash_jaccard, simhash_similarity, numeric_overlap]");
-        model.put("weights", Arrays.stream(scorer.model().weights()).map(w -> Math.round(w * 1000) / 1000.0).boxed().toList());
-        model.put("bias", Math.round(scorer.model().bias() * 1000) / 1000.0);
+        model.put("weights", Arrays.stream(scorer.model().weights()).map(LeakLensService::round3).boxed().toList());
+        model.put("bias", round3(scorer.model().bias()));
         model.put("trainingExamples", trained.examples());
-        model.put("trainingAccuracy", Math.round(trained.trainingAccuracy() * 1000) / 1000.0);
+        model.put("trainingAccuracy", round3(trained.trainingAccuracy()));
         model.put("trainingData", "synthetic");
         model.put("leakThreshold", props.leakThreshold());
         Map<String, Object> lsh = new LinkedHashMap<>();
         lsh.put("bands", props.lshBands());
         lsh.put("rows", props.lshRows());
-        lsh.put("approxThreshold", Math.round(index.lshThreshold() * 1000) / 1000.0);
+        lsh.put("approxThreshold", round3(index.lshThreshold()));
         lsh.put("exhaustiveFallback", index.questionCount() <= props.exhaustiveLimit());
         return new StatsResponse(index.papers().size(), index.questionCount(), scans.get(), repository.countAlerts(),
                 model, lsh, "plaintext questions are never stored; only HMAC-keyed MinHash/SimHash/number fingerprints");
+    }
+
+    /** Rounds to three decimals for display in stats. */
+    static double round3(double v) {
+        return Math.round(v * 1000) / 1000.0;
     }
 
     static List<String> segments(String text) {

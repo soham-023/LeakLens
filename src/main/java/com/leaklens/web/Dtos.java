@@ -1,5 +1,7 @@
 package com.leaklens.web;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -32,7 +34,17 @@ public final class Dtos {
                                Instant createdAt) {
     }
 
-    public record ScanRequest(@NotBlank @Size(max = 50_000) String text, @Size(max = 200) String source) {
+    /**
+     * @param threshold optional per-scan leak-probability cut-off in (0, 1); when null the configured
+     *                  {@code leaklens.leak-threshold} applies
+     */
+    public record ScanRequest(@NotBlank @Size(max = 50_000) String text, @Size(max = 200) String source,
+                              @DecimalMin(value = "0.0", inclusive = false)
+                              @DecimalMax(value = "1.0", inclusive = false) Double threshold) {
+
+        public ScanRequest(String text, String source) {
+            this(text, source, null);
+        }
     }
 
     public record QuestionMatch(String paperId, String questionLabel, double probability, double jaccard,
@@ -44,7 +56,7 @@ public final class Dtos {
     }
 
     public record ScanResponse(String scanId, int segments, String candidateMode, List<QuestionMatch> matches,
-                               List<PaperVerdict> papers, String explanation, long tookMs) {
+                               List<PaperVerdict> papers, String explanation, long tookMs, double threshold) {
     }
 
     public record AlertView(long id, String paperId, String examBody, String severity, int matched, int total,

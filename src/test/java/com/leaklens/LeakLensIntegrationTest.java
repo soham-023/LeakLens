@@ -98,4 +98,24 @@ class LeakLensIntegrationTest {
         mvc.perform(get("/actuator/health/liveness")).andExpect(status().isOk());
         mvc.perform(get("/actuator/info")).andExpect(status().isOk()).andExpect(jsonPath("$.app.name").value("LeakLens"));
     }
+
+    @Test
+    void alertPagesDoNotOverlap() throws Exception {
+        List<String> parts = new ArrayList<>();
+        for (JsonNode v : variants().get("variants")) {
+            parts.add(v.get("text").asText());
+        }
+        String message = String.join("\n\n", parts);
+        service.scan(new Dtos.ScanRequest(message, "paging-1"));
+        service.scan(new Dtos.ScanRequest(message, "paging-2"));
+
+        List<Dtos.AlertView> first = service.alerts(1, 0, null);
+        List<Dtos.AlertView> second = service.alerts(1, 1, null);
+        assertThat(first).hasSize(1);
+        assertThat(second).hasSize(1);
+        assertThat(first.get(0).id()).isGreaterThan(second.get(0).id());
+        mvc.perform(get("/api/alerts").param("limit", "1").param("offset", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(second.get(0).id()));
+    }
 }

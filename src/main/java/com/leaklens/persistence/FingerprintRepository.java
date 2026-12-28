@@ -70,12 +70,18 @@ public class FingerprintRepository {
 
     /** Newest alerts first; when {@code severities} is non-empty only those severities are returned. */
     public List<AlertRecord> findAlerts(int limit, List<String> severities) {
+        return findAlerts(limit, 0, severities);
+    }
+
+    /** One page of alerts, newest first, skipping the {@code offset} newest matching alerts. */
+    public List<AlertRecord> findAlerts(int limit, int offset, List<String> severities) {
         String where = severities.isEmpty() ? ""
                 : " WHERE severity IN (" + String.join(",", Collections.nCopies(severities.size(), "?")) + ")";
         List<Object> args = new ArrayList<>(severities);
         args.add(limit);
+        args.add(offset);
         return jdbc.query("SELECT id, paper_id, exam_body, severity, matched, total, max_probability, source, created_at FROM leak_alert"
-                        + where + " ORDER BY id DESC LIMIT ?",
+                        + where + " ORDER BY id DESC LIMIT ? OFFSET ?",
                 (rs, n) -> new AlertRecord(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5),
                         rs.getInt(6), rs.getDouble(7), rs.getString(8), rs.getTimestamp(9).toInstant()), args.toArray());
     }
