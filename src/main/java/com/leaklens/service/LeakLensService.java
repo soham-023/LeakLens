@@ -49,6 +49,12 @@ public class LeakLensService {
     /** Upper bound on segments scored per scan, so one huge paste cannot monopolise the CPU. */
     static final int MAX_SEGMENTS = 200;
 
+    /** Questions that must match before a paper alerts, when the exam body does not say. */
+    static final int DEFAULT_MIN_MATCHES = 2;
+
+    /** Most alerts a single {@code GET /api/alerts} call returns. */
+    static final int MAX_ALERT_LIMIT = 500;
+
     private final TextNormalizer normalizer;
     private final FingerprintVault vault;
     private final LeakScorer scorer;
@@ -84,7 +90,7 @@ public class LeakLensService {
             }
             fps.add(vault.fingerprint(body, norm));
         }
-        int k = req.minMatches() == null ? Math.min(2, fps.size()) : Math.min(req.minMatches(), fps.size());
+        int k = req.minMatches() == null ? Math.min(DEFAULT_MIN_MATCHES, fps.size()) : Math.min(req.minMatches(), fps.size());
         StoredPaper paper = new StoredPaper(UUID.randomUUID().toString(), body, req.title().trim(), k,
                 Instant.now(), List.copyOf(fps));
         repository.save(paper);
@@ -205,7 +211,7 @@ public class LeakLensService {
             }
             severities = Arrays.stream(Severity.values()).filter(s -> s.compareTo(min) >= 0).map(Enum::name).toList();
         }
-        return repository.findAlerts(Math.max(1, Math.min(limit, 500)), severities).stream()
+        return repository.findAlerts(Math.max(1, Math.min(limit, MAX_ALERT_LIMIT)), severities).stream()
                 .map(a -> new AlertView(a.id(), a.paperId(), a.examBody(), a.severity(), a.matched(), a.total(),
                         a.maxProbability(), a.source(), a.createdAt()))
                 .toList();
@@ -214,19 +220,24 @@ public class LeakLensService {
     public StatsResponse stats() {
         Map<String, Object> model = new LinkedHashMap<>();
         model.put("type", "logistic regression over [minhash_jaccard, simhash_similarity, numeric_overlap]");
-        model.put("weights", Arrays.stream(scorer.model().weights()).map(w -> Math.round(w * 1000) / 1000.0).boxed().toList());
-        model.put("bias", Math.round(scorer.model().bias() * 1000) / 1000.0);
+        model.put("weights", Arrays.stream(scorer.model().weights()).map(LeakLensService::round3).boxed().toList());
+        model.put("bias", round3(scorer.model().bias()));
         model.put("trainingExamples", trained.examples());
-        model.put("trainingAccuracy", Math.round(trained.trainingAccuracy() * 1000) / 1000.0);
+        model.put("trainingAccuracy", round3(trained.trainingAccuracy()));
         model.put("trainingData", "synthetic");
         model.put("leakThreshold", props.leakThreshold());
         Map<String, Object> lsh = new LinkedHashMap<>();
         lsh.put("bands", props.lshBands());
         lsh.put("rows", props.lshRows());
-        lsh.put("approxThreshold", Math.round(index.lshThreshold() * 1000) / 1000.0);
+        lsh.put("approxThreshold", round3(index.lshThreshold()));
         lsh.put("exhaustiveFallback", index.questionCount() <= props.exhaustiveLimit());
         return new StatsResponse(index.papers().size(), index.questionCount(), scans.get(), repository.countAlerts(),
                 model, lsh, "plaintext questions are never stored; only HMAC-keyed MinHash/SimHash/number fingerprints");
+    }
+
+    /** Rounds to three decimals for display in stats. */
+    static double round3(double v) {
+        return Math.round(v * 1000) / 1000.0;
     }
 
     static List<String> segments(String text) {
