@@ -184,4 +184,16 @@ class LeakLensServiceTest {
         assertThatThrownBy(() -> service.alerts(25, -5, null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("offset");
     }
+
+    @Test
+    void perScanThresholdOverridesTheConfiguredOne() {
+        register("demo", 2, Q1, Q2, Q3);
+        String partial = "A train covers 180 km. What is its speed?";
+        Dtos.ScanResponse strict = service.scan(new Dtos.ScanRequest(partial, null, 0.999999));
+        Dtos.ScanResponse lenient = service.scan(new Dtos.ScanRequest(partial, null, 0.000001));
+        assertThat(strict.threshold()).isEqualTo(0.999999);
+        assertThat(lenient.matches().size()).isGreaterThanOrEqualTo(strict.matches().size());
+        assertThat(lenient.matches()).isNotEmpty();
+        assertThat(service.scan(new Dtos.ScanRequest(partial, null)).threshold()).isEqualTo(PROPS.leakThreshold());
+    }
 }

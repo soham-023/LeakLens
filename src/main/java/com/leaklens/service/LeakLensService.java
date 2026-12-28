@@ -135,6 +135,7 @@ public class LeakLensService {
         scans.incrementAndGet();
         List<String> segments = segments(req.text());
         boolean exhaustive = index.questionCount() <= props.exhaustiveLimit();
+        double threshold = req.threshold() == null ? props.leakThreshold() : req.threshold();
 
         Map<FingerprintIndex.QuestionRef, ScoreResult> best = new HashMap<>();
         for (String body : index.examBodies()) {
@@ -157,7 +158,7 @@ public class LeakLensService {
         List<QuestionMatch> matches = new ArrayList<>();
         Map<String, List<QuestionMatch>> byPaper = new LinkedHashMap<>();
         best.entrySet().stream()
-                .filter(e -> e.getValue().isLeak(props.leakThreshold()))
+                .filter(e -> e.getValue().isLeak(threshold))
                 .sorted(Comparator.comparingDouble((Map.Entry<FingerprintIndex.QuestionRef, ScoreResult> e) -> -e.getValue().probability()))
                 .forEach(e -> {
                     ScoreResult r = e.getValue();
@@ -182,7 +183,7 @@ public class LeakLensService {
         }
         return new ScanResponse(UUID.randomUUID().toString(), segments.size(),
                 exhaustive ? "lsh+exhaustive" : "lsh", matches, verdicts, explain(matches, verdicts),
-                (System.nanoTime() - started) / 1_000_000);
+                (System.nanoTime() - started) / 1_000_000, threshold);
     }
 
     /** LSH candidates for the segments, plus every question of {@code body} when the index is small. */

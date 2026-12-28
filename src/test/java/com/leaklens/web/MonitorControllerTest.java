@@ -32,7 +32,7 @@ class MonitorControllerTest {
     void scanReturnsMatchesAndVerdicts() throws Exception {
         var match = new Dtos.QuestionMatch("p-1", "Q3", 0.98, 0.7, 0.9, 1.0, List.of("minhash_jaccard=0.70"));
         var verdict = new Dtos.PaperVerdict("p-1", "DEMO", "t", 1, 8, 2, "WATCH", false);
-        when(service.scan(any())).thenReturn(new Dtos.ScanResponse("s-1", 1, "lsh", List.of(match), List.of(verdict), "1 question(s) matched.", 7));
+        when(service.scan(any())).thenReturn(new Dtos.ScanResponse("s-1", 1, "lsh", List.of(match), List.of(verdict), "1 question(s) matched.", 7, 0.5));
         mvc.perform(post("/api/scan").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"some forwarded text\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.matches[0].questionLabel").value("Q3"))
@@ -91,5 +91,15 @@ class MonitorControllerTest {
         mvc.perform(get("/api/alerts").param("offset", "-1"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("offset must not be negative (got -1)"));
+    }
+
+    @Test
+    void scanRejectsThresholdOutsideOpenUnitInterval() throws Exception {
+        for (String t : new String[]{"0", "1", "1.5", "-0.2"}) {
+            mvc.perform(post("/api/scan").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"text\":\"some text\",\"threshold\":" + t + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("threshold")));
+        }
     }
 }
