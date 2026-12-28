@@ -70,6 +70,19 @@ public class FingerprintIndex {
         return papers.values().stream().mapToInt(p -> p.fingerprints().size()).sum();
     }
 
+    /** Every question ref of every paper registered under {@code examBody}, in paper/question order. */
+    public List<QuestionRef> refsFor(String examBody) {
+        List<QuestionRef> out = new java.util.ArrayList<>();
+        for (StoredPaper p : papers.values()) {
+            if (p.examBody().equals(examBody)) {
+                for (int i = 0; i < p.fingerprints().size(); i++) {
+                    out.add(new QuestionRef(p.id(), i));
+                }
+            }
+        }
+        return out;
+    }
+
     public double lshThreshold() {
         return lsh.threshold();
     }

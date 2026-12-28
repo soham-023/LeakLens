@@ -127,19 +127,7 @@ public class LeakLensService {
         for (String body : index.examBodies()) {
             List<QuestionFingerprint> segFps = segments.stream()
                     .map(s -> vault.fingerprint(body, normalizer.normalize(s))).toList();
-            Set<FingerprintIndex.QuestionRef> candidates = new HashSet<>();
-            for (QuestionFingerprint sf : segFps) {
-                candidates.addAll(index.lshCandidates(sf.minhash()));
-            }
-            if (exhaustive) {
-                for (StoredPaper p : index.papers()) {
-                    if (p.examBody().equals(body)) {
-                        for (int i = 0; i < p.fingerprints().size(); i++) {
-                            candidates.add(new FingerprintIndex.QuestionRef(p.id(), i));
-                        }
-                    }
-                }
-            }
+            Set<FingerprintIndex.QuestionRef> candidates = candidates(body, segFps, exhaustive);
             for (FingerprintIndex.QuestionRef ref : candidates) {
                 StoredPaper p = index.paper(ref.paperId());
                 if (!p.examBody().equals(body)) {
@@ -182,6 +170,19 @@ public class LeakLensService {
         return new ScanResponse(UUID.randomUUID().toString(), segments.size(),
                 exhaustive ? "lsh+exhaustive" : "lsh", matches, verdicts, explain(matches, verdicts),
                 (System.nanoTime() - started) / 1_000_000);
+    }
+
+    /** LSH candidates for the segments, plus every question of {@code body} when the index is small. */
+    private Set<FingerprintIndex.QuestionRef> candidates(String body, List<QuestionFingerprint> segFps,
+                                                         boolean exhaustive) {
+        Set<FingerprintIndex.QuestionRef> out = new HashSet<>();
+        for (QuestionFingerprint sf : segFps) {
+            out.addAll(index.lshCandidates(sf.minhash()));
+        }
+        if (exhaustive) {
+            out.addAll(index.refsFor(body));
+        }
+        return out;
     }
 
     public List<AlertView> alerts(int limit) {

@@ -79,4 +79,15 @@ class FingerprintIndexTest {
         assertThatThrownBy(() -> index.fingerprint(new FingerprintIndex.QuestionRef("p1", -1)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void refsForListsOnlyThatExamBodysQuestions() {
+        FingerprintIndex index = new FingerprintIndex(BANDS, ROWS);
+        index.add(paper("p1", "A", fp(1), fp(2)));
+        index.add(paper("p2", "B", fp(3)));
+        assertThat(index.refsFor("A")).containsExactlyInAnyOrder(
+                new FingerprintIndex.QuestionRef("p1", 0), new FingerprintIndex.QuestionRef("p1", 1));
+        assertThat(index.refsFor("B")).containsExactly(new FingerprintIndex.QuestionRef("p2", 0));
+        assertThat(index.refsFor("C")).isEmpty();
+    }
 }
