@@ -9,7 +9,7 @@ COPY src ./src
 RUN mvn -B -q -DskipTests package
 
 # ---- run ----
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -S leaklens && adduser -S leaklens -G leaklens
 WORKDIR /app
 COPY --from=build /src/target/leaklens-*.jar app.jar
